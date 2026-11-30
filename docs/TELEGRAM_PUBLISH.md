@@ -29,23 +29,23 @@
 
 Репозиторий **My-ideas** → **Settings → Secrets and variables → Actions → New repository secret**:
 
-| Secret | Значение |
-|--------|----------|
-| `TELEGRAM_BOT_TOKEN` | токен от BotFather |
-| `TELEGRAM_CHAT_IDS` | канал и группа через запятую, например `@my_channel,-1001234567890` |
+| Secret               | Значение                                                            |
+| -------------------- | ------------------------------------------------------------------- |
+| `TELEGRAM_BOT_TOKEN` | токен от BotFather                                                  |
+| `TELEGRAM_CHAT_IDS`  | канал и группа через запятую, например `@my_channel,-1001234567890` |
 
 Опционально (Settings → Variables, не secret):
 
-| Variable | Пример |
-|----------|--------|
+| Variable   | Пример                       |
+| ---------- | ---------------------------- |
 | `SITE_URL` | `https://my-ideas.github.io` |
 
 ## 5. Когда публикует
 
 Workflow **Sync repo journal** (ежедневно 06:00 UTC и вручную):
 
-1. обновляет радар / journal  
-2. открывает PR (как раньше)  
+1. обновляет радар / journal
+2. открывает PR (как раньше)
 3. если заданы secrets — **сразу шлёт** сводку радара в канал и группу
 
 Ручной прогон только публикации (после merge радара на main):
