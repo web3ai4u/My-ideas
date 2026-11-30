@@ -2,6 +2,7 @@ name: Sync repo journal
 
 # 1) Own repos → _news drafts + repositories.yml
 # 2) Global GitHub radar (Github_repo_news-style) → _data/github_radar.yml + news
+# 3) Telegram → channel + group (if secrets set)
 
 on:
   schedule:
@@ -27,6 +28,14 @@ on:
           - "true"
       skip_radar:
         description: "Skip global GitHub radar"
+        required: false
+        default: "false"
+        type: choice
+        options:
+          - "false"
+          - "true"
+      skip_telegram:
+        description: "Skip Telegram publish"
         required: false
         default: "false"
         type: choice
@@ -74,6 +83,15 @@ jobs:
           RADAR_MIN_STARS_RISER: "50"
         run: python3 .github/scripts/sync_github_radar.py
 
+      - name: Publish to Telegram
+        if: (github.event.inputs.skip_telegram || 'false') != 'true'
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_IDS: ${{ secrets.TELEGRAM_CHAT_IDS }}
+          SITE_URL: ${{ vars.SITE_URL || 'https://my-ideas.github.io' }}
+        run: python3 .github/scripts/publish_telegram.py
+        continue-on-error: true
+
       - name: Create pull request
         if: >
           (github.event.inputs.dry_run || 'false') != 'true' &&
@@ -110,6 +128,7 @@ jobs:
 
           Logic shared with [Github_repo_news](https://github.com/web3ai4u/Github_repo_news).
           Review pain hints, edit if needed, merge to publish on the site.
+          Telegram is notified separately when secrets are configured.
           EOF
           sed -i 's/^          //' "$BODY_FILE"
 
