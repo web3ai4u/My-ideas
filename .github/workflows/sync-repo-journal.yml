@@ -1,12 +1,11 @@
 name: Sync repo journal
 
-# Discovers new public non-fork repos under the configured GitHub user,
-# drafts _news entries (pain / solution template), updates
-# _data/repositories.yml, and opens a pull request for review.
+# 1) Own repos → _news drafts + repositories.yml
+# 2) Global GitHub radar (Github_repo_news-style) → _data/github_radar.yml + news
 
 on:
   schedule:
-    # 06:00 UTC daily
+    # daily 06:00 UTC ≈ 09:00 MSK
     - cron: "0 6 * * *"
   workflow_dispatch:
     inputs:
@@ -19,7 +18,15 @@ on:
           - "false"
           - "true"
       include_forks:
-        description: "Include forked repositories"
+        description: "Include forked repositories (own journal)"
+        required: false
+        default: "false"
+        type: choice
+        options:
+          - "false"
+          - "true"
+      skip_radar:
+        description: "Skip global GitHub radar"
         required: false
         default: "false"
         type: choice
@@ -49,55 +56,65 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Discover new repos and draft journal entries
-        id: sync
+      - name: Own repos journal
+        id: own
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_USER: web3ai4u
           INCLUDE_FORKS: ${{ github.event.inputs.include_forks || 'false' }}
-          DRY_RUN: ${{ github.event.inputs.dry_run || 'false' }}
         run: python3 .github/scripts/sync_repo_journal.py
 
+      - name: Global GitHub radar
+        id: radar
+        if: (github.event.inputs.skip_radar || 'false') != 'true'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RADAR_TOP: "12"
+          RADAR_MIN_STARS: "200"
+          RADAR_MIN_STARS_RISER: "50"
+        run: python3 .github/scripts/sync_github_radar.py
+
       - name: Create pull request
-        if: steps.sync.outputs.has_changes == 'true' && (github.event.inputs.dry_run || 'false') != 'true'
+        if: >
+          (github.event.inputs.dry_run || 'false') != 'true' &&
+          (steps.own.outputs.has_changes == 'true' || steps.radar.outputs.radar_changed == 'true')
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          NEW_REPOS: ${{ steps.sync.outputs.new_repos }}
+          OWN_REPOS: ${{ steps.own.outputs.new_repos }}
+          RADAR_REPOS: ${{ steps.radar.outputs.radar_repos }}
+          RADAR_NEWS: ${{ steps.radar.outputs.radar_news }}
         run: |
           BRANCH="journal/auto-$(date -u +%Y%m%d-%H%M%S)"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git checkout -b "$BRANCH"
-          git add _data/repositories.yml _news/ _projects/ || true
+          git add _data/repositories.yml _data/github_radar.yml _data/github_radar_seen.yml _news/ _projects/ _pages/radar.md || true
           if git diff --cached --quiet; then
             echo "Nothing staged; skip PR"
             exit 0
           fi
-          git commit -m "chore(journal): draft entries for new GitHub repos"
+          git commit -m "chore(journal): own repos + GitHub radar digest"
           git push -u origin "$BRANCH"
 
           BODY_FILE=$(mktemp)
           cat > "$BODY_FILE" << EOF
-          ## Auto journal sync
+          ## Auto journal + radar
 
-          New public repositories detected for \`web3ai4u\`.
+          ### Own repos
+          ${OWN_REPOS:-_(none)_}
 
-          This PR:
-          - updates \`_data/repositories.yml\`
-          - adds draft \`_news/\` posts with **Боль / Что делает** template
-          - optionally adds skeleton \`_projects/\` cards
+          ### GitHub radar (global practical picks)
+          News post: ${RADAR_NEWS:-false}
 
-          Please fill in the pain/solution text, then merge.
+          ${RADAR_REPOS:-_(none)_}
 
-          ### Detected
-          ${NEW_REPOS}
+          Logic shared with [Github_repo_news](https://github.com/web3ai4u/Github_repo_news).
+          Review pain hints, edit if needed, merge to publish on the site.
           EOF
-
-          # strip leading spaces from heredoc indent
           sed -i 's/^          //' "$BODY_FILE"
 
           gh pr create \
-            --title "chore(journal): new repos → news drafts" \
+            --title "chore(journal): own repos + GitHub radar" \
             --body-file "$BODY_FILE" \
             --base main \
             --head "$BRANCH"
