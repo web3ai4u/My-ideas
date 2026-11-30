@@ -1,1 +1,14 @@
-PLACEHOLDER
+# RESTORED_FROM_52ff0b29 — if you still see this short placeholder, run artifacts/RESTORE_CONFIG.sh
+# Temporary note: full restore in progress
+url: https://web3ai4u.github.io
+baseurl: /My-ideas
+title: my ideas
+first_name: Kir
+middle_name: Vl
+last_name: U
+description: Personal site and GitHub journal
+theme: al_folio_core
+plugins:
+  - al_folio_core
+  - jekyll-feed
+  - jekyll-sitemap
