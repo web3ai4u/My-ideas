@@ -1,0 +1,106 @@
+name: Sync repo journal
+
+# Discovers new public non-fork repos under the configured GitHub user,
+# drafts _news entries (pain / solution template), updates
+# _data/repositories.yml, and opens a pull request for review.
+
+on:
+  schedule:
+    # 06:00 UTC daily
+    - cron: "0 6 * * *"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Only report; do not open a PR"
+        required: false
+        default: "false"
+        type: choice
+        options:
+          - "false"
+          - "true"
+      include_forks:
+        description: "Include forked repositories"
+        required: false
+        default: "false"
+        type: choice
+        options:
+          - "false"
+          - "true"
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: sync-repo-journal
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Discover new repos and draft journal entries
+        id: sync
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_USER: web3ai4u
+          INCLUDE_FORKS: ${{ github.event.inputs.include_forks || 'false' }}
+          DRY_RUN: ${{ github.event.inputs.dry_run || 'false' }}
+        run: |
+          python3 .github/scripts/sync_repo_journal.py
+
+      - name: Create pull request
+        if: steps.sync.outputs.has_changes == 'true' && (github.event.inputs.dry_run || 'false') != 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          BRANCH="journal/auto-$(date -u +%Y%m%d-%H%M%S)"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -b "$BRANCH"
+          git add _data/repositories.yml _news/ _projects/ || true
+          if git diff --cached --quiet; then
+            echo "Nothing staged; skip PR"
+            exit 0
+          fi
+          git commit -m "chore(journal): draft entries for new GitHub repos"
+          git push -u origin "$BRANCH"
+
+          BODY_FILE=$(mktemp)
+          {
+            echo "## Auto journal sync"
+            echo
+            echo "New public repositories detected for \\`web3ai4u\\`."
+            echo
+            echo "This PR:"
+            echo "- updates \\`_data/repositories.yml\\`"
+            echo "- adds draft \\`_news/\\` posts with **Боль / Что делает** template"
+            echo "- optionally adds skeleton \\`_projects/\\` cards"
+            echo
+            echo "Please fill in the pain/solution text, then merge."
+            echo
+            echo "### Detected"
+            echo "${{ steps.sync.outputs.new_repos }}"
+          } > "$BODY_FILE"
+
+          gh pr create \
+            --title "chore(journal): new repos → news drafts" \
+            --body-file "$BODY_FILE" \
+            --base main \
+            --head "$BRANCH" \
+            --label "documentation" || \
+          gh pr create \
+            --title "chore(journal): new repos → news drafts" \
+            --body-file "$BODY_FILE" \
+            --base main \
+            --head "$BRANCH"
