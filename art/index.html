@@ -1,0 +1,1242 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Алгоритмическая живопись — Art Mini App</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.7.0/p5.min.js"></script>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+:root{--bg:#faf9f5;--ink:#141413;--muted:#8a887e;--line:#e8e6dc;--orange:#d97757;--blue:#6a9bcc;--green:#788c5d;--dark:#141413;}
+*{margin:0;padding:0;box-sizing:border-box;}
+body{font-family:system-ui,sans-serif;background:var(--bg);color:var(--ink);padding:12px;}
+.layout{display:flex;gap:12px;max-width:1240px;margin:0 auto;}
+.side{width:330px;background:#fff;padding:14px;border-radius:10px;box-shadow:0 4px 12px rgba(0,0,0,.08);max-height:calc(100vh - 24px);overflow:auto;}
+.canvas-area{flex:1;display:flex;flex-direction:column;align-items:center;gap:8px;}
+.canvas-wrap{width:100%;max-width:680px;aspect-ratio:1/1;border-radius:10px;overflow:hidden;box-shadow:0 8px 24px rgba(0,0,0,.14);background:#fff;}
+.canvas-wrap canvas{width:100%!important;height:100%!important;display:block;}
+h1{font-size:18px;margin-bottom:2px;}
+.tabs{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:12px;background:var(--bg);padding:4px;border-radius:8px;}
+.tab{flex:1 1 44%;padding:7px 6px;border:0;background:transparent;color:var(--muted);cursor:pointer;font-size:11px;border-radius:6px;}
+.tab.active{background:#fff;color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.1);}
+.section{margin-bottom:12px;}
+.section h3{font-size:10px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin-bottom:7px;}
+input[type=number],input[type=range],select{width:100%;padding:7px;border:1px solid var(--line);border-radius:5px;font-family:monospace;font-size:12px;}
+input[type=range]{padding:0;height:4px;}
+.ctrl{margin-bottom:9px;}
+.ctrl label{display:flex;justify-content:space-between;font-size:11px;margin-bottom:3px;}
+.ctrl label .v{font-family:monospace;color:var(--muted);}
+.btn{background:var(--orange);color:#fff;border:0;padding:9px;border-radius:6px;font-size:12px;cursor:pointer;width:100%;margin-bottom:5px;}
+.btn.sec{background:var(--blue);}.btn.ter{background:var(--green);}
+.btn.gho{background:var(--bg);color:var(--ink);border:1px solid var(--line);}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:5px;}
+.colors{display:grid;grid-template-columns:repeat(3,1fr);gap:5px;}
+.colors input[type=color]{width:100%;height:30px;border:1px solid var(--line);border-radius:5px;padding:0;}
+.swatches{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;margin-bottom:7px;}
+.sw{height:30px;border-radius:5px;cursor:pointer;border:1px solid var(--line);display:flex;overflow:hidden;}
+.sw span{flex:1;}
+.sw.active{outline:2px solid var(--orange);outline-offset:1px;}
+.preset{display:flex;align-items:center;gap:6px;width:100%;text-align:left;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:6px 8px;cursor:pointer;font-size:11px;margin-bottom:4px;}
+.preset:hover{border-color:var(--orange);}
+.preset .dot{width:12px;height:12px;border-radius:3px;flex:0 0 auto;border:1px solid rgba(0,0,0,.15);}
+.preset .nm{flex:1;line-height:1.2;}
+.preset .ag{color:var(--muted);font-size:9px;text-transform:uppercase;letter-spacing:.04em;}
+@media(max-width:760px){.layout{flex-direction:column;}.side{width:100%;max-height:none;}}
+</style>
+</head>
+<body>
+<div class="layout">
+<aside class="side">
+<h1>Алгоритмическая живопись</h1>
+<div style="color:var(--muted);font-size:11px;margin-bottom:12px">17 алгоритмов · 8 палитр · 22 пресета · p5.js</div>
+<div class="tabs" id="tabs"></div>
+<div class="section">
+<h3>Сид</h3>
+<input type="number" id="seed" value="12345" min="1" onchange="onSeed()" style="margin-bottom:6px">
+<div class="row">
+<button class="btn sec" onclick="prevSeed()">← Назад</button>
+<button class="btn sec" onclick="nextSeed()">Вперёд →</button>
+</div>
+<button class="btn ter" onclick="randSeed()">↻ Случайный</button>
+</div>
+<div class="section" id="style-section" hidden>
+<h3>Стиль частиц</h3>
+<select id="particle-style" onchange="onStyleChange()">
+<option value="tadpoles">Tadpoles — точки с хвостами</option>
+<option value="sand">Sand — тонкие следы потока</option>
+<option value="letters">Letters — поток букв A–Z</option>
+</select>
+</div>
+<div class="section" id="mark-section" hidden>
+<h3>Метка</h3>
+<select id="mark-select" onchange="onMarkChange()">
+<option value="dot">Точки / линии</option>
+<option value="glyph">Буквы + цифры</option>
+</select>
+</div>
+<div class="section">
+<h3>Параметры</h3>
+<div id="params"></div>
+</div>
+<div class="section">
+<h3>Палитра</h3>
+<div class="swatches" id="swatches"></div>
+<div class="colors">
+<input type="color" id="c1" value="#d97757" onchange="onColor()">
+<input type="color" id="c2" value="#6a9bcc" onchange="onColor()">
+<input type="color" id="c3" value="#788c5d" onchange="onColor()">
+</div>
+</div>
+<div class="section">
+<h3>Галерея пресетов</h3>
+<div id="gallery"></div>
+</div>
+<div class="section">
+<button class="btn gho" onclick="resetParams()">Сбросить параметры</button>
+<div class="row">
+<button class="btn" onclick="savePNG()">⬇ PNG</button>
+<button class="btn ter" onclick="shareTG()">↗ В Telegram</button>
+</div>
+</div>
+</aside>
+<main class="canvas-area">
+<div class="canvas-wrap" id="wrap"></div>
+<div style="font-family:monospace;font-size:11px;color:var(--muted)" id="meta">algo: Flow Field | seed: 12345 | fps: --</div>
+</main>
+</div>
+<script>
+'use strict';
+const tg = window.Telegram && window.Telegram.WebApp || null;
+if (tg){ try{ tg.ready(); tg.expand(); tg.setHeaderColor('#faf9f5'); }catch(e){} }
+
+// ── Алгоритмы ────────────────────────────────────────────────────────────
+const ALGOS = [
+  ['flowfield','Flow Field'], ['harmonics','Harmonics'], ['particles','Particles'],
+  ['turing','Turing RD'], ['voronoi','Voronoi'], ['lsystem','L-system'],
+  ['curl','Curl Noise'], ['packing','Packing'], ['harmonograph','Harmonograph'], ['truchet','Truchet'],
+  ['dla','DLA'], ['metaballs','Metaballs'], ['moire','Moiré'], ['flames','Fractal Flames'],
+  ['flow3d','3D Flow'], ['torusknot','Torus Knot'], ['dla3d','3D DLA']
+];
+
+// ── Дефолты по алгоритмам ────────────────────────────────────────────────
+const DEF = {
+  flowfield:{seed:12345,particleCount:3000,flowSpeed:1.2,noiseScale:0.0035,trailFade:0.04,lineWeight:1.2,noiseOctaves:3,mark:'dot',glyphSize:14,c1:'#d97757',c2:'#6a9bcc',c3:'#788c5d',bg:'#faf9f5'},
+  harmonics:{seed:7777,gridSize:80,frequency:0.18,phaseSpeed:0.04,decay:0.6,dotSize:4,contrast:1.0,c1:'#d97757',c2:'#6a9bcc',c3:'#141413',bg:'#faf9f5'},
+  particles:{seed:2048,style:'tadpoles',particleCount:1200,particleSize:2.2,particleSpeed:1.2,gravity:0.08,drift:0.7,spread:1.2,noiseScale:0.004,trailFade:0.10,lineWeight:0.8,mark:'dot',lifeMin:100,lifeMax:400,c1:'#f97316',c2:'#38bdf8',c3:'#a3e635',bg:'#0b0c10'},
+  turing:{seed:42,feedRate:0.029,killRate:0.057,diffU:1.0,diffV:0.5,itersPerFrame:12,contrast:1.3,c1:'#f4e285',c2:'#9bc1bc',c3:'#1d3557',bg:'#0b132b'},
+  voronoi:{seed:99,pointCount:60,ridge:0.9,shade:1.0,c1:'#e63946',c2:'#f1faee',c3:'#a8dadc',bg:'#1d3557'},
+  lsystem:{seed:7,ruleset:0,depth:5,angleMul:1.0,lineWeight:1.4,leafSize:3,c1:'#ffd166',c2:'#06d6a0',c3:'#118ab2',bg:'#073b4c'},
+  curl:{seed:555,particleCount:1800,speed:1.4,noiseScale:0.004,warpStrength:0.6,fade:0.05,lineWeight:1.0,octaves:3,c1:'#ef476f',c2:'#ffd166',c3:'#06d6a0',bg:'#0b0c10'},
+  packing:{seed:13,maxRadius:90,minRadius:3,maxCount:1500,shrinkAt:5000,fillAlpha:210,c1:'#f72585',c2:'#7209b7',c3:'#4cc9f0',bg:'#10002b'},
+  harmonograph:{seed:88,f1:2,f2:3,f3:3,f4:2,damping:0.002,amp:380,phase:30,cycles:12,points:5000,lineWeight:0.8,c1:'#ffafcc',c2:'#48bfe3',c3:'#5e60ce',bg:'#1a1a2e'},
+  truchet:{seed:2024,tiles:18,tileType:0,lineWidth:6,cellFill:0.85,c1:'#fb8500',c2:'#ffb703',c3:'#023047',bg:'#001219'},
+  dla:{seed:11,walkerCount:24,maxParticles:1600,particleSize:1.0,c1:'#ffd166',c2:'#06d6a0',c3:'#ef476f',bg:'#0b132b'},
+  metaballs:{seed:55,ballCount:8,radius:90,threshold:1.0,gridSize:140,c1:'#06d6a0',c2:'#118ab2',c3:'#ef476f',bg:'#001219'},
+  moire:{seed:101,families:4,spacing:9,offset:40,lineWidth:1.0,lineAlpha:120,c1:'#ef476f',c2:'#ffd166',c3:'#06d6a0',bg:'#0b0c10'},
+  flames:{seed:303,xforms:5,variation:1,samplesPerFrame:40000,gamma:2.2,c1:'#f72585',c2:'#4cc9f0',c3:'#ffd166',bg:'#05050a'},
+  flow3d:{seed:909,particleCount:1500,speed:1.4,noiseScale:1.2,camDist:3.0,fade:0.05,lineWeight:1.0,octaves:3,c1:'#ef476f',c2:'#ffd166',c3:'#06d6a0',bg:'#0b0c10'},
+  torusknot:{seed:505,p:2,q:3,R:2.4,r:0.8,rotX:30,rotY:0,points:4000,lineWeight:1.2,c1:'#ffafcc',c2:'#48bfe3',c3:'#5e60ce',bg:'#1a1a2e'},
+  dla3d:{seed:777,walkerCount:18,maxParticles:1100,rotX:25,rotY:20,camDist:3.2,c1:'#ffd166',c2:'#06d6a0',c3:'#118ab2',bg:'#073b4c'}
+};
+
+// ── 8 именованных палитр ─────────────────────────────────────────────────
+const PALETTES = [
+  {name:'Anthropic', c1:'#d97757',c2:'#6a9bcc',c3:'#788c5d',bg:'#faf9f5'},
+  {name:'Закат',     c1:'#f94144',c2:'#f3722c',c3:'#f9c74f',bg:'#fef6e4'},
+  {name:'Море',      c1:'#03045e',c2:'#0077b6',c3:'#90e0ef',bg:'#caf0f8'},
+  {name:'Лес',       c1:'#1b4332',c2:'#2d6a4f',c3:'#95d5b2',bg:'#f1faee'},
+  {name:'Тундра',    c1:'#52796f',c2:'#84a98c',c3:'#cad2c5',bg:'#f7f7f2'},
+  {name:'Мрак',      c1:'#66fcf1',c2:'#45a7ff',c3:'#c5c3c6',bg:'#0b0c10'},
+  {name:'Сакура',    c1:'#c9184a',c2:'#ff8fa3',c3:'#ffb3c1',bg:'#fff0f3'},
+  {name:'Сталь',     c1:'#2b2d42',c2:'#8d99ae',c3:'#ef233c',bg:'#edf2f4'}
+];
+
+// ── Описание слайдеров по алгоритмам ─────────────────────────────────────
+const PARAMS = {
+  flowfield:[
+    {k:'particleCount',l:'Частицы',min:500,max:8000,step:100,f:v=>Math.round(v)},
+    {k:'flowSpeed',l:'Скорость',min:0.2,max:3.0,step:0.1,f:v=>(+v).toFixed(1)},
+    {k:'noiseScale',l:'Шум',min:0.001,max:0.012,step:0.0005,f:v=>(+v).toFixed(4)},
+    {k:'trailFade',l:'Затухание',min:0.01,max:0.20,step:0.005,f:v=>(+v).toFixed(3)},
+    {k:'lineWeight',l:'Толщина',min:0.3,max:3.0,step:0.1,f:v=>(+v).toFixed(1)},
+    {k:'glyphSize',l:'Размер глифов',min:8,max:28,step:1,f:v=>Math.round(v)},
+    {k:'noiseOctaves',l:'Октавы',min:1,max:5,step:1,f:v=>Math.round(v)}],
+  harmonics:[
+    {k:'gridSize',l:'Сетка',min:30,max:140,step:2,f:v=>Math.round(v)},
+    {k:'frequency',l:'Частота',min:0.05,max:0.45,step:0.01,f:v=>(+v).toFixed(2)},
+    {k:'phaseSpeed',l:'Фаза',min:0,max:0.15,step:0.005,f:v=>(+v).toFixed(3)},
+    {k:'decay',l:'Затухание',min:0.1,max:1.5,step:0.05,f:v=>(+v).toFixed(2)},
+    {k:'dotSize',l:'Точка',min:1,max:10,step:0.5,f:v=>(+v).toFixed(1)},
+    {k:'contrast',l:'Контраст',min:0.3,max:2.5,step:0.1,f:v=>(+v).toFixed(1)}],
+  particles:[
+    {k:'particleCount',l:'Частицы',min:200,max:3000,step:50,f:v=>Math.round(v)},
+    {k:'particleSize',l:'Размер',min:0.8,max:6,step:0.2,f:v=>(+v).toFixed(1)},
+    {k:'particleSpeed',l:'Скорость',min:0.2,max:3,step:0.1,f:v=>(+v).toFixed(1)},
+    {k:'gravity',l:'Гравитация',min:0,max:0.4,step:0.02,f:v=>(+v).toFixed(2)},
+    {k:'drift',l:'Дрейф',min:0,max:1.5,step:0.05,f:v=>(+v).toFixed(2)},
+    {k:'spread',l:'Разлёт',min:0.2,max:3,step:0.1,f:v=>(+v).toFixed(1)},
+    {k:'trailFade',l:'Затухание',min:0.01,max:0.25,step:0.01,f:v=>(+v).toFixed(2)}],
+  turing:[
+    {k:'feedRate',l:'Feed (F)',min:0.01,max:0.08,step:0.001,f:v=>(+v).toFixed(3)},
+    {k:'killRate',l:'Kill (K)',min:0.04,max:0.08,step:0.001,f:v=>(+v).toFixed(3)},
+    {k:'diffU',l:'Дифф. U',min:0.6,max:1.2,step:0.1,f:v=>(+v).toFixed(1)},
+    {k:'diffV',l:'Дифф. V',min:0.2,max:0.6,step:0.05,f:v=>(+v).toFixed(2)},
+    {k:'itersPerFrame',l:'Итер/кадр',min:4,max:20,step:1,f:v=>Math.round(v)},
+    {k:'contrast',l:'Контраст',min:0.5,max:2.5,step:0.1,f:v=>(+v).toFixed(1)}],
+  voronoi:[
+    {k:'pointCount',l:'Точки',min:20,max:150,step:1,f:v=>Math.round(v)},
+    {k:'ridge',l:'Рёбра',min:0,max:2,step:0.1,f:v=>(+v).toFixed(1)},
+    {k:'shade',l:'Глубина',min:0,max:2,step:0.1,f:v=>(+v).toFixed(1)}],
+  lsystem:[
+    {k:'ruleset',l:'Правило',min:0,max:3,step:1,f:v=>Math.round(v)},
+    {k:'depth',l:'Глубина',min:2,max:6,step:1,f:v=>Math.round(v)},
+    {k:'angleMul',l:'Угол ×',min:0.6,max:1.4,step:0.05,f:v=>(+v).toFixed(2)},
+    {k:'lineWeight',l:'Толщина',min:0.5,max:4,step:0.1,f:v=>(+v).toFixed(1)},
+    {k:'leafSize',l:'Листья',min:0,max:8,step:0.5,f:v=>(+v).toFixed(1)}],
+  curl:[
+    {k:'particleCount',l:'Частицы',min:500,max:4000,step:100,f:v=>Math.round(v)},
+    {k:'speed',l:'Скорость',min:0.4,max:3,step:0.1,f:v=>(+v).toFixed(1)},
+    {k:'noiseScale',l:'Шум',min:0.001,max:0.012,step:0.0005,f:v=>(+v).toFixed(4)},
+    {k:'warpStrength',l:'Искажение',min:0,max:1.5,step:0.05,f:v=>(+v).toFixed(2)},
+    {k:'fade',l:'Затухание',min:0.01,max:0.2,step:0.005,f:v=>(+v).toFixed(3)},
+    {k:'lineWeight',l:'Толщина',min:0.3,max:3,step:0.1,f:v=>(+v).toFixed(1)},
+    {k:'octaves',l:'Октавы',min:1,max:5,step:1,f:v=>Math.round(v)}],
+  packing:[
+    {k:'maxRadius',l:'Max радиус',min:30,max:160,step:5,f:v=>Math.round(v)},
+    {k:'minRadius',l:'Min радиус',min:1,max:10,step:1,f:v=>Math.round(v)},
+    {k:'maxCount',l:'Лимит кругов',min:300,max:3000,step:100,f:v=>Math.round(v)},
+    {k:'shrinkAt',l:'Сжатие',min:1000,max:10000,step:500,f:v=>Math.round(v)},
+    {k:'fillAlpha',l:'Прозрачность',min:60,max:255,step:5,f:v=>Math.round(v)}],
+  harmonograph:[
+    {k:'f1',l:'Частота 1',min:1,max:6,step:0.5,f:v=>(+v).toFixed(1)},
+    {k:'f2',l:'Частота 2',min:1,max:6,step:0.5,f:v=>(+v).toFixed(1)},
+    {k:'f3',l:'Частота 3',min:1,max:6,step:0.5,f:v=>(+v).toFixed(1)},
+    {k:'f4',l:'Частота 4',min:1,max:6,step:0.5,f:v=>(+v).toFixed(1)},
+    {k:'damping',l:'Затухание',min:0,max:0.02,step:0.001,f:v=>(+v).toFixed(3)},
+    {k:'amp',l:'Амплитуда',min:100,max:450,step:10,f:v=>Math.round(v)},
+    {k:'phase',l:'Фаза°',min:0,max:180,step:5,f:v=>Math.round(v)},
+    {k:'cycles',l:'Циклы',min:2,max:20,step:1,f:v=>Math.round(v)},
+    {k:'points',l:'Точки',min:1000,max:9000,step:500,f:v=>Math.round(v)},
+    {k:'lineWeight',l:'Толщина',min:0.3,max:2.5,step:0.1,f:v=>(+v).toFixed(1)}],
+  truchet:[
+    {k:'tiles',l:'Тайлов',min:6,max:40,step:1,f:v=>Math.round(v)},
+    {k:'tileType',l:'Тип',min:0,max:2,step:1,f:v=>Math.round(v)},
+    {k:'lineWidth',l:'Толщина',min:1,max:16,step:1,f:v=>Math.round(v)},
+    {k:'cellFill',l:'Заливка',min:0,max:1,step:0.05,f:v=>(+v).toFixed(2)}],
+  dla:[
+    {k:'walkerCount',l:'Бродяг/кадр',min:5,max:50,step:1,f:v=>Math.round(v)},
+    {k:'maxParticles',l:'Лимит',min:500,max:3000,step:100,f:v=>Math.round(v)},
+    {k:'particleSize',l:'Размер',min:0.5,max:2.5,step:0.1,f:v=>(+v).toFixed(1)}],
+  metaballs:[
+    {k:'ballCount',l:'Сфер',min:3,max:16,step:1,f:v=>Math.round(v)},
+    {k:'radius',l:'Радиус',min:40,max:160,step:5,f:v=>Math.round(v)},
+    {k:'threshold',l:'Порог',min:0.4,max:2.0,step:0.05,f:v=>(+v).toFixed(2)},
+    {k:'gridSize',l:'Сетка',min:80,max:200,step:10,f:v=>Math.round(v)}],
+  moire:[
+    {k:'families',l:'Семейств',min:2,max:8,step:1,f:v=>Math.round(v)},
+    {k:'spacing',l:'Шаг',min:3,max:24,step:1,f:v=>Math.round(v)},
+    {k:'offset',l:'Смещение',min:0,max:160,step:5,f:v=>Math.round(v)},
+    {k:'lineWidth',l:'Толщина',min:0.3,max:3,step:0.1,f:v=>(+v).toFixed(1)},
+    {k:'lineAlpha',l:'Насыщенность',min:30,max:200,step:10,f:v=>Math.round(v)}],
+  flames:[
+    {k:'xforms',l:'Преобразований',min:3,max:7,step:1,f:v=>Math.round(v)},
+    {k:'variation',l:'Вариация',min:0,max:4,step:1,f:v=>Math.round(v)},
+    {k:'samplesPerFrame',l:'Сэмплов/кадр',min:10000,max:120000,step:5000,f:v=>Math.round(v)},
+    {k:'gamma',l:'Гамма',min:1.5,max:4,step:0.1,f:v=>(+v).toFixed(1)}],
+  flow3d:[
+    {k:'particleCount',l:'Частицы',min:500,max:3000,step:100,f:v=>Math.round(v)},
+    {k:'speed',l:'Скорость',min:0.4,max:3,step:0.1,f:v=>(+v).toFixed(1)},
+    {k:'noiseScale',l:'Шум',min:0.4,max:2.5,step:0.1,f:v=>(+v).toFixed(1)},
+    {k:'camDist',l:'Камера',min:2,max:6,step:0.1,f:v=>(+v).toFixed(1)},
+    {k:'fade',l:'Затухание',min:0.01,max:0.2,step:0.005,f:v=>(+v).toFixed(3)},
+    {k:'lineWeight',l:'Толщина',min:0.3,max:3,step:0.1,f:v=>(+v).toFixed(1)},
+    {k:'octaves',l:'Октавы',min:1,max:5,step:1,f:v=>Math.round(v)}],
+  torusknot:[
+    {k:'p',l:'Параметр P',min:2,max:7,step:1,f:v=>Math.round(v)},
+    {k:'q',l:'Параметр Q',min:2,max:7,step:1,f:v=>Math.round(v)},
+    {k:'R',l:'Большой R',min:1.5,max:3.5,step:0.1,f:v=>(+v).toFixed(1)},
+    {k:'r',l:'Малый r',min:0.3,max:1.4,step:0.1,f:v=>(+v).toFixed(1)},
+    {k:'rotX',l:'Наклон°',min:0,max:90,step:5,f:v=>Math.round(v)},
+    {k:'rotY',l:'Поворот°',min:0,max:180,step:5,f:v=>Math.round(v)},
+    {k:'points',l:'Точки',min:1500,max:8000,step:500,f:v=>Math.round(v)},
+    {k:'lineWeight',l:'Толщина',min:0.4,max:3,step:0.1,f:v=>(+v).toFixed(1)}],
+  dla3d:[
+    {k:'walkerCount',l:'Бродяг/кадр',min:8,max:40,step:1,f:v=>Math.round(v)},
+    {k:'maxParticles',l:'Лимит',min:500,max:1800,step:100,f:v=>Math.round(v)},
+    {k:'rotX',l:'Наклон°',min:0,max:90,step:5,f:v=>Math.round(v)},
+    {k:'rotY',l:'Поворот°',min:0,max:180,step:5,f:v=>Math.round(v)},
+    {k:'camDist',l:'Камера',min:2.5,max:5,step:0.1,f:v=>(+v).toFixed(1)}]
+};
+
+// ── 22 пресета-галереи ──────────────────────────────────────────────────
+const PRESETS = [
+  {name:'Шторм над тундрой',algo:'flowfield',mark:'glyph',params:{particleCount:1100,flowSpeed:1.6,noiseScale:0.003,trailFade:0.025,glyphSize:14,noiseOctaves:4,seed:1042},c1:'#52796f',c2:'#cad2c5',c3:'#84a98c',bg:'#f7f7f2',desc:'Поток букв и цифр по Perlin-полю, тундровые тона (глифы вместо точек).'},
+  {name:'Туман в долине',algo:'flowfield',mark:'glyph',params:{particleCount:800,flowSpeed:0.8,noiseScale:0.0025,trailFade:0.015,glyphSize:12,noiseOctaves:3,seed:881},c1:'#caf0f8',c2:'#0077b6',c3:'#03045e',bg:'#03045e',desc:'Медленный поток глифов, долгое затухание — молочный туман из букв.'},
+  {name:'Морской шторм',algo:'flowfield',mark:'glyph',params:{particleCount:1300,flowSpeed:2.0,noiseScale:0.004,trailFade:0.05,glyphSize:16,noiseOctaves:5,seed:7331},c1:'#90e0ef',c2:'#0077b6',c3:'#03045e',bg:'#caf0f8',desc:'Густой поток глифов, морская палитра, 5 октав шума.'},
+  {name:'Квантовый цветок',algo:'harmonics',params:{gridSize:90,frequency:0.22,phaseSpeed:0.04,decay:0.5,dotSize:5,contrast:1.4,seed:777},c1:'#d97757',c2:'#6a9bcc',c3:'#141413',bg:'#faf9f5',desc:'Фазовая интерференция синусоид — эмерджентная мандала.'},
+  {name:'Мандала ночи',algo:'harmonics',params:{gridSize:110,frequency:0.15,phaseSpeed:0.03,decay:0.4,dotSize:4,contrast:1.2,seed:4096},c1:'#66fcf1',c2:'#45a7ff',c3:'#0b0c10',bg:'#0b0c10',desc:'Тёмная мандала на фоне «Мрак».'},
+  {name:'Резонанс',algo:'harmonics',params:{gridSize:70,frequency:0.30,phaseSpeed:0.05,decay:0.7,dotSize:6,contrast:1.6,seed:12321},c1:'#f9c74f',c2:'#f3722c',c3:'#f94144',bg:'#fef6e4',desc:'Высокая частота — плотные кольца резонанса, закат.'},
+  {name:'Тьюрингов сад',algo:'turing',params:{feedRate:0.029,killRate:0.057,diffU:1.0,diffV:0.5,itersPerFrame:12,contrast:1.4,seed:2026},c1:'#f4e285',c2:'#9bc1bc',c3:'#1d3557',bg:'#0b132b',desc:'Reaction–diffusion (Gray–Scott): морфогенез пятен Тьюринга.'},
+  {name:'Коралловый риф',algo:'turing',params:{feedRate:0.055,killRate:0.062,diffU:1.0,diffV:0.5,itersPerFrame:14,contrast:1.3,seed:314},c1:'#ffd6a5',c2:'#e76f51',c3:'#003049',bg:'#001219',desc:'Кораллоподобная текстура Gray–Scott, тёплая палитра.'},
+  {name:'Древо сида 7',algo:'lsystem',params:{ruleset:0,depth:5,angleMul:1.0,lineWeight:1.6,leafSize:4,seed:7},c1:'#ffd166',c2:'#06d6a0',c3:'#118ab2',bg:'#073b4c',desc:'L-system: рекурсивная порождающая грамматика растения.'},
+  {name:'Завихрение Абисс',algo:'curl',params:{particleCount:2400,speed:1.5,noiseScale:0.0035,warpStrength:0.7,fade:0.04,lineWeight:0.9,octaves:4,seed:1111},c1:'#ef476f',c2:'#ffd166',c3:'#06d6a0',bg:'#0b0c10',desc:'Curl noise (дивергентно-свободное поле) + доменное искажение.'},
+  {name:'Аполлониева плотность',algo:'packing',params:{maxRadius:80,minRadius:2,maxCount:1800,shrinkAt:6000,fillAlpha:220,seed:256},c1:'#f72585',c2:'#7209b7',c3:'#4cc9f0',bg:'#10002b',desc:'Алгоритмическая упаковка кругов с убывающим радиусом.'},
+  {name:'Спирограф забвения',algo:'harmonograph',params:{f1:2,f2:3,f3:3,f4:2,damping:0.0015,amp:380,phase:45,cycles:14,points:6000,lineWeight:0.7,seed:88},c1:'#ffafcc',c2:'#48bfe3',c3:'#5e60ce',bg:'#1a1a2e',desc:'Затухающий гармонограф 4 маятников, plotter-эстетика.'},
+  {name:'Труше-лабиринт',algo:'truchet',params:{tiles:18,tileType:0,lineWidth:5,cellFill:0.9,seed:2024},c1:'#fb8500',c2:'#ffb703',c3:'#023047',bg:'#001219',desc:'Труше-тайлы с заливкой клеток: комбинаторные дуги, без пустого фона.'},
+  {name:'Песчаный шёлк',algo:'particles',style:'sand',mark:'glyph',params:{particleCount:1500,particleSpeed:2.2,noiseScale:0.005,trailFade:0.04,particleSize:3.0,lifeMin:120,lifeMax:420,seed:2048},c1:'#eab308',c2:'#f97316',c3:'#dc2626',bg:'#0b0c10',desc:'Буквы и цифры как песчинки в поле шума (глифы вместо линий).'},
+  {name:'Глифы потока',algo:'particles',style:'letters',params:{particleCount:700,particleSize:5,particleSpeed:0.8,drift:0.6,spread:1.4,trailFade:0.08,seed:512},c1:'#a3e635',c2:'#38bdf8',c3:'#f97316',bg:'#0b0c10',desc:'Буквы A–Z и цифры 0–9 как частицы в потоковом поле.'},
+  {name:'Кристалл DLA',algo:'dla',params:{walkerCount:26,maxParticles:1800,particleSize:1.1,seed:11},c1:'#ffd166',c2:'#06d6a0',c3:'#ef476f',bg:'#0b132b',desc:'Diffusion-limited aggregation: фрактальный рост кластера из случайных бродяг.'},
+  {name:'Метасферы',algo:'metaballs',params:{ballCount:9,radius:95,threshold:1.0,gridSize:150,seed:55},c1:'#06d6a0',c2:'#118ab2',c3:'#ef476f',bg:'#001219',desc:'Metaballs через marching squares: слияние полей-сфер с изоконтурами.'},
+  {name:'Муар-резонанс',algo:'moire',params:{families:4,spacing:8,offset:50,lineWidth:1.0,lineAlpha:110,seed:101},c1:'#ef476f',c2:'#ffd166',c3:'#06d6a0',bg:'#0b0c10',desc:'Муар: аддитивная суперпозиция кольцевых решёток — интерференционные полосы.'},
+  {name:'Фрактальное пламя',algo:'flames',params:{xforms:5,variation:1,samplesPerFrame:50000,gamma:2.4,seed:303},c1:'#f72585',c2:'#4cc9f0',c3:'#ffd166',bg:'#05050a',desc:'Fractal Flames: IFS с нелинейными вариациями, лог-плотность, гамма-коррекция.'},
+  {name:'3D-поток',algo:'flow3d',params:{particleCount:1600,speed:1.5,noiseScale:1.2,camDist:3.0,fade:0.04,lineWeight:1.0,octaves:4,seed:909},c1:'#ef476f',c2:'#ffd166',c3:'#06d6a0',bg:'#0b0c10',desc:'3D-агрегатор: частицы в 3D Perlin-поле, перспективная проекция с глубиной.'},
+  {name:'Тор-узел',algo:'torusknot',params:{p:2,q:3,R:2.6,r:0.85,rotX:35,rotY:0,points:4500,lineWeight:1.8,seed:505},c1:'#ffafcc',c2:'#48bfe3',c3:'#5e60ce',bg:'#1a1a2e',desc:'3D-агрегатор: торический узел (p,q), проекция с глубинной окраской и свечением.'},
+  {name:'3D-кристалл',algo:'dla3d',params:{walkerCount:20,maxParticles:1200,rotX:30,rotY:25,camDist:3.2,seed:777},c1:'#ffd166',c2:'#06d6a0',c3:'#118ab2',bg:'#073b4c',desc:'3D-агрегатор: DLA в объёме, перспективная проекция с глубинным размером.'}
+];
+
+// ── Режим headless-рендера (для Playwright) ──────────────────────────────
+const RENDER = new URLSearchParams(location.search).get('render') === '1';
+const RFRAMES = {flowfield:180, harmonics:34, particles:220, turing:180, voronoi:2, lsystem:2, curl:180, packing:240, harmonograph:2, truchet:2, dla:240, metaballs:2, moire:2, flames:140, flow3d:180, torusknot:2, dla3d:280};
+
+let curAlgo = 'flowfield';
+let p = JSON.parse(JSON.stringify(DEF[curAlgo]));
+
+// ── Утилиты цвета ────────────────────────────────────────────────────────
+function hexToRgb(h){const m=/^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(h);return m?{r:parseInt(m[1],16),g:parseInt(m[2],16),b:parseInt(m[3],16)}:{r:0,g:0,b:0};}
+function lerpC(a,b,t){return{r:a.r+(b.r-a.r)*t,g:a.g+(b.g-a.g)*t,b:a.b+(b.b-a.b)*t};}
+function bgRgb(){return hexToRgb(p.bg);}
+
+// ── URL: ?algo, ?seed, ?p_*, ?c1..3, ?preset ─────────────────────────────
+function applyUrl(){
+  const sp = new URLSearchParams(location.search);
+  const preset = sp.get('preset');
+  if (preset && findPreset(preset)) applyPreset(preset, true);
+  const algo = sp.get('algo');
+  if (algo in DEF && !preset){ curAlgo = algo; p = JSON.parse(JSON.stringify(DEF[algo])); }
+  const seed = sp.get('seed');
+  if (seed && !isNaN(parseInt(seed,10))) p.seed = parseInt(seed,10);
+  for (const [k,v] of sp.entries()){
+    if (k.startsWith('p_') && k.slice(2) in p){ const n = parseFloat(v); if (!isNaN(n)) p[k.slice(2)] = n; }
+    if (k === 'style' && curAlgo === 'particles') p.style = v;
+    if (k === 'mark') p.mark = v;
+  }
+  for (let i=1;i<=3;i++){ const c = sp.get('c'+i); if (c) p['c'+i] = '#'+c.replace('#',''); }
+}
+function findPreset(name){ for (const pr of PRESETS) if (pr.name === name) return pr; return null; }
+function applyPreset(name, stateOnly){
+  const pr = findPreset(name); if (!pr) return;
+  curAlgo = pr.algo;
+  p = JSON.parse(JSON.stringify(DEF[pr.algo]));
+  if (pr.style) p.style = pr.style;
+  if (pr.mark) p.mark = pr.mark;
+  for (const k in pr.params) p[k] = pr.params[k];
+  p.c1 = pr.c1; p.c2 = pr.c2; p.c3 = pr.c3; p.bg = pr.bg; p.seed = pr.params.seed || p.seed;
+  if (!stateOnly){ syncUi(); regen(); }
+}
+
+// ── p5 lifecycle ─────────────────────────────────────────────────────────
+function setup(){
+  const c = createCanvas(1000,1000);
+  c.parent('wrap');
+  pixelDensity(RENDER ? 1 : Math.min(window.devicePixelRatio||1, 2));
+  if (RENDER) frameRate(120);
+  applyUrl();
+  renderTabs(); renderSwatches(); renderGallery();
+  syncUi();
+  regen();
+}
+function draw(){
+  if (needsRegen){ needsRegen = false; regen(); }
+  switch (curAlgo){
+    case 'flowfield': drawFF(); break;
+    case 'harmonics': drawH(); break;
+    case 'particles': drawParticles(); break;
+    case 'turing': drawTuring(); break;
+    case 'voronoi': drawVoronoi(); break;
+    case 'lsystem': drawLsys(); break;
+    case 'curl': drawCurl(); break;
+    case 'packing': drawPacking(); break;
+    case 'harmonograph': drawHarmo(); break;
+    case 'truchet': drawTruchet(); break;
+    case 'dla': drawDla(); break;
+    case 'metaballs': drawMetaballs(); break;
+    case 'moire': drawMoire(); break;
+    case 'flames': drawFlames(); break;
+    case 'flow3d': drawFlow3d(); break;
+    case 'torusknot': drawTorknot(); break;
+    case 'dla3d': drawDla3d(); break;
+  }
+  fps();
+  if (RENDER && frameCount >= RFRAMES[curAlgo]){ window.__artDone = true; noLoop(); }
+}
+function regen(){
+  randomSeed(p.seed); noiseSeed(p.seed);
+  switch (curAlgo){
+    case 'flowfield': initFF(); break;
+    case 'harmonics': initH(); break;
+    case 'particles': initParticles(); break;
+    case 'turing': initTuring(); break;
+    case 'voronoi': initVoronoi(); break;
+    case 'lsystem': initLsys(); break;
+    case 'curl': initCurl(); break;
+    case 'packing': initPacking(); break;
+    case 'harmonograph': initHarmo(); break;
+    case 'truchet': initTruchet(); break;
+    case 'dla': initDla(); break;
+    case 'metaballs': initMetaballs(); break;
+    case 'moire': initMoire(); break;
+    case 'flames': initFlames(); break;
+    case 'flow3d': initFlow3d(); break;
+    case 'torusknot': initTorknot(); break;
+    case 'dla3d': initDla3d(); break;
+  }
+  background(p.bg);
+}
+let lastFps=0, fpsAcc=0, fpsCnt=0, needsRegen=false;
+function fps(){
+  fpsAcc += deltaTime; fpsCnt++;
+  if (millis() - lastFps > 500){
+    const avg = fpsAcc/fpsCnt;
+    const label = curAlgo==='particles' ? 'Particles/'+p.style : ({flowfield:'Flow Field',harmonics:'Harmonics',turing:'Turing RD',voronoi:'Voronoi',lsystem:'L-system',curl:'Curl Noise',packing:'Packing',harmonograph:'Harmonograph',truchet:'Truchet',dla:'DLA',metaballs:'Metaballs',moire:'Moiré',flames:'Fractal Flames',flow3d:'3D Flow',torusknot:'Torus Knot',dla3d:'3D DLA'}[curAlgo]||curAlgo);
+    document.getElementById('meta').textContent = 'algo: '+label+' | seed: '+p.seed+' | fps: '+(avg>0?Math.round(1000/avg):0);
+    fpsAcc=0; fpsCnt=0; lastFps=millis();
+  }
+}
+
+// ── Flow Field ───────────────────────────────────────────────────────────
+let particles=[], flowField=[], cols=0, rows=0; const SCL=12;
+function initFF(){
+  cols = Math.floor(width/SCL); rows = Math.floor(height/SCL);
+  flowField = new Array(cols*rows);
+  noiseDetail(p.noiseOctaves, 0.5);
+  for (let y=0;y<rows;y++) for (let x=0;x<cols;x++){
+    flowField[y*cols+x] = noise(x*p.noiseScale, y*p.noiseScale, p.seed*0.001) * TAU * 2;
+  }
+  particles = [];
+  for (let i=0;i<p.particleCount;i++) particles.push(new Particle());
+}
+class Particle{
+  constructor(){
+    this.pos = createVector(random(width), random(height));
+    this.vel = createVector(0,0); this.acc = createVector(0,0);
+    this.maxSpeed = p.flowSpeed; this.prev = this.pos.copy();
+    const r = random(); this.colorIdx = r<0.5?0:(r<0.85?1:2);
+    this.life = random(100,400);
+    this.glyph = ALPHABET.charAt(Math.floor(random(ALPHABET.length)));
+  }
+  follow(f){
+    const x = Math.floor(this.pos.x/SCL), y = Math.floor(this.pos.y/SCL), idx = y*cols+x;
+    if (idx>=0 && idx<f.length){ const a = f[idx]; this.acc.add(cos(a)*0.2, sin(a)*0.2); }
+  }
+  update(){
+    this.prev.set(this.pos.x, this.pos.y);
+    this.vel.add(this.acc); this.vel.limit(this.maxSpeed);
+    this.pos.add(this.vel); this.acc.mult(0); this.life--;
+    if (this.life<=0 || this.pos.x<0 || this.pos.x>width || this.pos.y<0 || this.pos.y>height) this.respawn();
+  }
+  respawn(){ this.pos.set(random(width),random(height)); this.prev.set(this.pos.x,this.pos.y); this.vel.set(0,0); this.life = random(100,400); this.glyph = ALPHABET.charAt(Math.floor(random(ALPHABET.length))); }
+  display(){
+    const cs = [p.c1,p.c2,p.c3]; const c = hexToRgb(cs[this.colorIdx]);
+    const sp = this.vel.mag(); const al = map(sp, 0, p.flowSpeed, 30, 180);
+    if (p.mark==='glyph'){
+      noStroke(); fill(c.r,c.g,c.b, Math.min(255, al+60));
+      textFont('Georgia'); textAlign(CENTER,CENTER);
+      textSize(p.glyphSize * (0.75 + Math.min(1, sp/Math.max(0.01,p.flowSpeed))*0.35));
+      text(this.glyph, this.pos.x, this.pos.y);
+    } else {
+      stroke(c.r,c.g,c.b,al); strokeWeight(p.lineWeight);
+      line(this.prev.x,this.prev.y,this.pos.x,this.pos.y);
+    }
+  }
+}
+function drawFF(){
+  const bg = bgRgb(); noStroke(); fill(bg.r,bg.g,bg.b, p.trailFade*255); rect(0,0,width,height);
+  for (let i=0;i<particles.length;i++){ const pt = particles[i]; pt.follow(flowField); pt.update(); pt.display(); }
+}
+
+// ── Quantum Harmonics ────────────────────────────────────────────────────
+let hGrid=[], hT=0;
+function initH(){
+  const n = p.gridSize; hGrid = [];
+  for (let y=0;y<n;y++){ hGrid[y]=[]; for (let x=0;x<n;x++) hGrid[y][x] = { basePhase: (x+y)*p.frequency*TAU }; }
+  hT = 0;
+}
+function drawH(){
+  const bg = bgRgb(); noStroke(); fill(bg.r,bg.g,bg.b, 25); rect(0,0,width,height);
+  hT += p.phaseSpeed;
+  const n = p.gridSize, cellW = width/n;
+  const c1 = hexToRgb(p.c1), c2 = hexToRgb(p.c2), c3 = hexToRgb(p.c3);
+  noStroke();
+  for (let y=0;y<n;y++) for (let x=0;x<n;x++){
+    const dx=(x-n/2)/n, dy=(y-n/2)/n, distC=Math.sqrt(dx*dx+dy*dy);
+    const w = Math.sin(hT*TAU + distC*12 + hGrid[y][x].basePhase) * Math.cos((dx-dy)*4 + hT*TAU*0.7) * Math.exp(-distC*p.decay*3);
+    const amp = Math.max(-1, Math.min(1, w*p.contrast));
+    const t = (amp+1)/2;
+    const col = t<0.5 ? lerpC(c1,c2,t*2) : lerpC(c2,c3,(t-0.5)*2);
+    const r = Math.max(0.5, p.dotSize*(0.4+Math.abs(amp)*0.8));
+    fill(col.r,col.g,col.b, 120+amp*100);
+    circle(x*cellW+cellW/2, y*cellW+cellW/2, r*2);
+  }
+}
+
+// ── Particles (tadpoles / sand / letters) — из feature-ветки, чисто ──────
+let sandParticles=[]; const ALPHABET='ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+function initParticles(){
+  sandParticles = []; noiseDetail(3,0.5);
+  for (let i=0;i<p.particleCount;i++) sandParticles.push(new SandParticle());
+  const dark = p.style==='sand';
+  background(dark ? p.bg : p.bg);
+}
+class SandParticle{
+  constructor(){ this.reset(true); }
+  reset(initial){
+    this.x = random(width); this.y = random(height); this.px=this.x; this.py=this.y;
+    this.vx = initial?0:random(-0.5,0.5); this.vy = initial?0:random(-0.5,0.5);
+    this.size = random(0.7,1.5)*p.particleSize;
+    this.colorIdx = random()<0.5?0:(random()<0.8?1:2);
+    this.letter = ALPHABET.charAt(Math.floor(random(ALPHABET.length)));
+    this.life = random(p.lifeMin||100, p.lifeMax||400); this.maxLife = this.life;
+  }
+  update(){
+    this.px=this.x; this.py=this.y;
+    if (p.style==='sand'){
+      const angle = noise(this.x*p.noiseScale, this.y*p.noiseScale, frameCount*0.0015) * TAU * 2;
+      this.vx += cos(angle)*0.12; this.vy += sin(angle)*0.12;
+      this.vx *= 0.97; this.vy *= 0.97;
+      const speed = Math.max(0.2, p.particleSpeed); const m = Math.hypot(this.vx,this.vy)||1;
+      this.x += this.vx/m*speed; this.y += this.vy/m*speed;
+    } else {
+      const n = noise(this.x*0.009, this.y*0.009, this.life*0.03 + p.seed*0.001), a = n*TAU*p.spread;
+      this.vx += cos(a)*p.drift*0.18; this.vy += sin(a)*p.drift*0.18 + p.gravity*0.24;
+      this.vx *= 0.96; this.vy *= 0.965;
+      this.x += this.vx*p.particleSpeed; this.y += this.vy*p.particleSpeed;
+    }
+    this.life--;
+    if (this.life<=0 || this.x<0 || this.x>width || this.y<0 || this.y>height) this.reset();
+  }
+  display(){
+    const c = hexToRgb([p.c1,p.c2,p.c3][this.colorIdx]);
+    const alpha = map(this.life, 0, this.maxLife, 20, p.style==='sand'?130:180);
+    if (p.style==='letters' || p.mark==='glyph'){
+      noStroke(); fill(c.r,c.g,c.b,alpha);
+      textFont('Georgia'); textAlign(CENTER,CENTER);
+      textSize(Math.max(8, this.size*3.0));
+      text(this.letter, this.x, this.y);
+    } else if (p.style==='sand'){ stroke(c.r,c.g,c.b,alpha); strokeWeight(p.lineWeight); line(this.px,this.py,this.x,this.y); }
+    else { stroke(c.r,c.g,c.b,alpha); strokeWeight(this.size); line(this.px,this.py,this.x,this.y); strokeWeight(this.size*2.2); point(this.x,this.y); }
+  }
+}
+function drawParticles(){
+  const bg = bgRgb(); noStroke(); fill(bg.r,bg.g,bg.b, p.trailFade*255); rect(0,0,width,height);
+  while (sandParticles.length < p.particleCount) sandParticles.push(new SandParticle());
+  if (sandParticles.length > p.particleCount) sandParticles.splice(0, sandParticles.length-p.particleCount);
+  for (const pt of sandParticles){ pt.update(); pt.display(); }
+}
+function onStyleChange(){ p.style = document.getElementById('particle-style').value; needsRegen = true; renderParams(); }
+function onMarkChange(){ p.mark = document.getElementById('mark-select').value; needsRegen = true; }
+
+// ── Turing: Reaction–Diffusion (Gray–Scott) ─────────────────────────────
+let tuU=null,tuU2=null,tuV=null,tuV2=null,tuW=0,tuH=0,tuImg=null;
+function initTuring(){
+  tuW=200; tuH=200; const N=tuW*tuH, W=tuW, H=tuH;
+  tuU=new Float32Array(N); tuU2=new Float32Array(N);
+  tuV=new Float32Array(N); tuV2=new Float32Array(N);
+  for (let i=0;i<N;i++){ tuU[i]=1; tuV[i]=0; }
+  // central nucleation block + several seeds → faster pattern growth
+  const cx0=W/2|0, cy0=H/2|0;
+  for (let y=-12;y<=12;y++) for (let x=-12;x<=12;x++){ const i=(cy0+y)*W+(cx0+x); tuU[i]=0.5; tuV[i]=0.25; }
+  const spots = 8 + Math.floor(random(6));
+  for (let s=0;s<spots;s++){
+    const cx=Math.floor(random(20,W-20)), cy=Math.floor(random(20,H-20));
+    for (let y=-5;y<=5;y++) for (let x=-5;x<=5;x++){
+      if (x*x+y*y<=25){ const i=(cy+y)*W+(cx+x); tuU[i]=0.5; tuV[i]=0.25+random(-0.02,0.02); }
+    }
+  }
+  tuImg = createImage(tuW, tuH);
+}
+function stepGS(){
+  const W=tuW,H=tuH,U=tuU,U2=tuU2,V=tuV,V2=tuV2;
+  const F=p.feedRate, K=p.killRate, du=p.diffU, dv=p.diffV;
+  for (let y=0;y<H;y++){
+    const yu=((y-1+H)%H)*W, ym=y*W, yd=((y+1)%H)*W;
+    for (let x=0;x<W;x++){
+      const xl=(x-1+W)%W, xr=(x+1)%W, i=ym+x;
+      const u=U[i], v=V[i];
+      // 9-point Laplacian (Karl Sims): center −1, ortho 0.2, diag 0.05
+      const lapU = -u + 0.2*(U[ym+xl]+U[ym+xr]+U[yu+x]+U[yd+x]) + 0.05*(U[yu+xl]+U[yu+xr]+U[yd+xl]+U[yd+xr]);
+      const lapV = -v + 0.2*(V[ym+xl]+V[ym+xr]+V[yu+x]+V[yd+x]) + 0.05*(V[yu+xl]+V[yu+xr]+V[yd+xl]+V[yd+xr]);
+      const uvv = u*v*v;
+      U2[i] = Math.max(0, u + (du*lapU - uvv + F*(1-u)));
+      V2[i] = Math.max(0, v + (dv*lapV + uvv - (F+K)*v));
+    }
+  }
+  tuU=U2; tuU2=U; tuV=V2; tuV2=V;
+}
+function drawTuring(){
+  const iters = p.itersPerFrame|0;
+  for (let k=0;k<iters;k++) stepGS();
+  tuImg.loadPixels();
+  const px = tuImg.pixels, W=tuW, H=tuH;
+  const c1=hexToRgb(p.c1), c2=hexToRgb(p.c2), c3=hexToRgb(p.c3), bg=bgRgb();
+  for (let i=0;i<W*H;i++){
+    const u = tuU[i];
+    const col = u<0.5 ? lerpC(c3,c2,u*2) : lerpC(c2,c1,(u-0.5)*2);
+    const t = Math.min(1, Math.abs(u-0.5)*2*p.contrast);
+    const cc = lerpC(bg, col, t);
+    const j=i*4; px[j]=cc.r; px[j+1]=cc.g; px[j+2]=cc.b; px[j+3]=255;
+  }
+  tuImg.updatePixels();
+  noStroke(); image(tuImg, 0, 0, width, height);
+}
+
+// ── Voronoi / Worley mosaic ──────────────────────────────────────────────
+let voPts=[], voImg=null, voW=0, voDone=false;
+function initVoronoi(){
+  voW=400; const W=voW; voPts=[];
+  const n = Math.floor(p.pointCount);
+  for (let i=0;i<n;i++) voPts.push({x:random(W), y:random(W), ci: Math.floor(random()*3)});
+  voImg = createImage(W,W); voDone=false;
+}
+function drawVoronoi(){
+  if (voDone) return;
+  voImg.loadPixels();
+  const px=voImg.pixels, W=voW, n=voPts.length;
+  const c1=hexToRgb(p.c1), c2=hexToRgb(p.c2), c3=hexToRgb(p.c3), bg=bgRgb();
+  const cols=[c1,c2,c3];
+  for (let y=0;y<W;y++){
+    for (let x=0;x<W;x++){
+      let d1=1e18, d2=1e18, id=0;
+      for (let i=0;i<n;i++){
+        const q=voPts[i]; const dx=x-q.x, dy=y-q.y; const d=dx*dx+dy*dy;
+        if (d<d1){ d2=d1; d1=d; id=i; } else if (d<d2){ d2=d; }
+      }
+      const d1p=Math.sqrt(d1), d2p=Math.sqrt(d2);
+      let col = cols[voPts[id].ci];
+      const depthT = Math.min(1, d1p/(W*0.5));
+      col = lerpC(col, bg, depthT*0.55*p.shade);
+      const ridgeT = Math.max(0, 1 - (d2p-d1p)*p.ridge);
+      if (ridgeT>0) col = lerpC(col, bg, ridgeT);
+      const j=(y*W+x)*4; px[j]=col.r; px[j+1]=col.g; px[j+2]=col.b; px[j+3]=255;
+    }
+  }
+  voImg.updatePixels();
+  noStroke(); image(voImg, 0, 0, width, height);
+  voDone=true;
+}
+
+// ── L-system (recursive grammar) ────────────────────────────────────────
+let lsDone=false;
+const LS_RULES = {
+  plant: { axiom:'X', rules:{'X':'F+[[X]-X]-F[-FX]+X', 'F':'FF'}, angle:25 },
+  tree:  { axiom:'F', rules:{'F':'FF+[+F-F-F]-[-F+F+F]'}, angle:22 },
+  dragon:{ axiom:'FX', rules:{'X':'X+YF+', 'Y':'-FX-Y'}, angle:90 },
+  sierp: { axiom:'F-G-G', rules:{'F':'F-G+F+G-F', 'G':'GG'}, angle:120 }
+};
+function lsExpand(axiom, rules, depth){
+  let s=axiom; for (let d=0; d<depth; d++){ let r=''; for (const c of s) r += (rules[c]||c); s=r; } return s;
+}
+function lsSim(str, angleRad){
+  let x=0,y=0,dir=-Math.PI/2; const stack=[]; let minx=0,maxx=0,miny=0,maxy=0; const segs=[]; const leaves=[]; let i=0;
+  for (const ch of str){
+    if (ch==='F'||ch==='G'){
+      const nx=x+Math.cos(dir), ny=y+Math.sin(dir);
+      segs.push({x1:x,y1:y,x2:nx,y2:ny,t:i}); x=nx; y=ny;
+      if (x<minx)minx=x; if (x>maxx)maxx=x; if (y<miny)miny=y; if (y>maxy)maxy=y; i++;
+    } else if (ch==='+') dir+=angleRad;
+    else if (ch==='-') dir-=angleRad;
+    else if (ch==='[') stack.push({x,y,dir});
+    else if (ch===']'){ const s=stack.pop(); if (p.leafSize>0) leaves.push({x,y}); x=s.x; y=s.y; dir=s.dir; }
+  }
+  return {segs, leaves, bounds:{minx,maxx,miny,maxy}};
+}
+function initLsys(){ lsDone=false; }
+function drawLsys(){
+  if (lsDone) return;
+  const names=Object.keys(LS_RULES);
+  const R = LS_RULES[names[Math.floor(p.ruleset)%names.length]];
+  const depth = Math.max(1, Math.floor(p.depth));
+  const str = lsExpand(R.axiom, R.rules, depth);
+  const ang = R.angle*Math.PI/180*p.angleMul;
+  const sim = lsSim(str, ang);
+  const bw = Math.max(1e-3, sim.bounds.maxx-sim.bounds.minx);
+  const bh = Math.max(1e-3, sim.bounds.maxy-sim.bounds.miny);
+  const scale = Math.min(width/bw, height/bh)*0.9;
+  const ox = (width - bw*scale)/2 - sim.bounds.minx*scale;
+  const oy = (height - bh*scale)/2 - sim.bounds.miny*scale;
+  const c1=hexToRgb(p.c1), c2=hexToRgb(p.c2), c3=hexToRgb(p.c3);
+  const total = Math.max(1, sim.segs.length);
+  strokeWeight(p.lineWeight); noFill();
+  for (const s of sim.segs){
+    const t = s.t/total;
+    const col = t<0.5 ? lerpC(c1,c2,t*2) : lerpC(c2,c3,(t-0.5)*2);
+    stroke(col.r,col.g,col.b,210);
+    line(s.x1*scale+ox, s.y1*scale+oy, s.x2*scale+ox, s.y2*scale+oy);
+  }
+  if (p.leafSize>0){
+    noStroke();
+    for (const lf of sim.leaves){
+      const col = lerpC(c2,c3,0.7);
+      fill(col.r,col.g,col.b,200);
+      circle(lf.x*scale+ox, lf.y*scale+oy, p.leafSize*2);
+    }
+  }
+  lsDone=true;
+}
+
+// ── Curl noise + domain warping (дивергентно-свободное поле) ────────────
+let curlParticles=[];
+function initCurl(){
+  noiseDetail(p.octaves, 0.5);
+  curlParticles=[];
+  for (let i=0;i<p.particleCount;i++) curlParticles.push(new CurlP());
+}
+function curlField(x,y){
+  const s=p.noiseScale, eps=1.5;
+  const wx = x + Math.sin(y*0.012)*p.warpStrength*60;
+  const wy = y + Math.cos(x*0.012)*p.warpStrength*60;
+  const gx = noise((wx+eps)*s, wy*s) - noise((wx-eps)*s, wy*s);
+  const gy = noise(wx*s,(wy+eps)*s) - noise(wx*s,(wy-eps)*s);
+  const vx = gy, vy = -gx;
+  const m = Math.hypot(vx,vy)||1;
+  return [vx/m*p.speed, vy/m*p.speed];
+}
+class CurlP{
+  constructor(){
+    this.pos=createVector(random(width),random(height)); this.prev=this.pos.copy();
+    this.life=random(80,260); const r=random(); this.ci=r<0.5?0:(r<0.85?1:2);
+  }
+  update(){
+    this.prev.set(this.pos.x,this.pos.y);
+    const v=curlField(this.pos.x,this.pos.y);
+    this.pos.x += v[0]; this.pos.y += v[1]; this.life--;
+    if (this.life<=0 || this.pos.x<-5 || this.pos.x>width+5 || this.pos.y<-5 || this.pos.y>height+5){
+      this.pos.set(random(width),random(height)); this.prev.set(this.pos.x,this.pos.y); this.life=random(80,260);
+    }
+  }
+  display(){
+    const c=hexToRgb([p.c1,p.c2,p.c3][this.ci]);
+    stroke(c.r,c.g,c.b,150); strokeWeight(p.lineWeight);
+    line(this.prev.x,this.prev.y,this.pos.x,this.pos.y);
+  }
+}
+function drawCurl(){
+  const bg=bgRgb(); noStroke(); fill(bg.r,bg.g,bg.b, p.fade*255); rect(0,0,width,height);
+  for (const pt of curlParticles){ pt.update(); pt.display(); }
+}
+
+// ── Circle packing (убывающий радиус) ───────────────────────────────────
+let pkList=[], pkDone=false, pkAttempts=0;
+function initPacking(){ pkList=[]; pkDone=false; pkAttempts=0; }
+function drawPacking(){
+  if (pkDone) return;
+  const maxR=p.maxRadius, minR=p.minRadius;
+  const newly=[];
+  for (let tries=0; tries<80 && pkAttempts<30000; tries++, pkAttempts++){
+    const r = Math.max(minR, maxR * Math.pow(Math.max(0, 1 - pkAttempts/p.shrinkAt), 0.7));
+    const x=random(r, width-r), y=random(r, height-r);
+    let ok=true;
+    for (let i=pkList.length-1;i>=0;i--){ const c=pkList[i]; const dx=x-c.x, dy=y-c.y; const md=r+c.r; if (dx*dx+dy*dy < md*md){ ok=false; break; } }
+    if (ok){ pkList.push({x,y,r,ci:Math.floor(random()*3)}); newly.push(pkList.length-1); if (pkList.length>=p.maxCount) break; }
+  }
+  if (newly.length){
+    noStroke();
+    const cols=[hexToRgb(p.c1),hexToRgb(p.c2),hexToRgb(p.c3)];
+    for (const idx of newly){ const c=pkList[idx]; const col=cols[c.ci]; fill(col.r,col.g,col.b,p.fillAlpha); circle(c.x,c.y,c.r*2); }
+  }
+  if (pkAttempts>=30000 || pkList.length>=p.maxCount) pkDone=true;
+}
+
+// ── Harmonograph (4 затухающих маятника, plotter-эстетика) ───────────────
+let hmDone=false;
+function initHarmo(){ hmDone=false; }
+function drawHarmo(){
+  if (hmDone) return;
+  const f1=p.f1,f2=p.f2,f3=p.f3,f4=p.f4, d=p.damping, ph=p.phase*Math.PI/180;
+  const Amax = width/2/1.6*0.96; const A = Math.min(p.amp, Amax);
+  const pts=Math.floor(p.points), cycles=p.cycles;
+  const c1=hexToRgb(p.c1),c2=hexToRgb(p.c2),c3=hexToRgb(p.c3);
+  strokeWeight(p.lineWeight); noFill();
+  let px=null,py=null;
+  const T = Math.PI*2*cycles;
+  for (let i=0;i<=pts;i++){
+    const t = i/pts * T;
+    const ex = Math.exp(-d*t);
+    const x = width/2 + A*(Math.sin(f1*t+ph)*ex + Math.sin(f3*t)*ex*0.6);
+    const y = height/2 + A*(Math.sin(f2*t)*ex + Math.sin(f4*t+ph*0.5)*ex*0.6);
+    if (px!==null){
+      const tt=i/pts;
+      const col = tt<0.5 ? lerpC(c1,c2,tt*2) : lerpC(c2,c3,(tt-0.5)*2);
+      stroke(col.r,col.g,col.b,180);
+      line(px,py,x,y);
+    }
+    px=x; py=y;
+  }
+  hmDone=true;
+}
+
+// ── Truchet tiles (комбинаторные дуги/линии) ────────────────────────────
+let trDone=false;
+function initTruchet(){ trDone=false; }
+function drawTruchet(){
+  if (trDone) return;
+  const n=Math.floor(p.tiles), ts=width/n;
+  const c1=hexToRgb(p.c1),c2=hexToRgb(p.c2),c3=hexToRgb(p.c3);
+  const cols=[c1,c2,c3];
+  const fillA = p.cellFill*255;
+  // pass 1: заливаем каждую клетку палитрой → не остаётся одноцветного фона
+  noStroke();
+  for (let y=0;y<n;y++) for (let x=0;x<n;x++){
+    const ci = Math.floor(random()*3);
+    const col = cols[ci];
+    fill(col.r,col.g,col.b, fillA);
+    rect(x*ts, y*ts, ts+1, ts+1);
+  }
+  // pass 2: дуги/диагонали поверх
+  strokeWeight(p.lineWidth); noFill(); strokeCap(ROUND);
+  for (let y=0;y<n;y++) for (let x=0;x<n;x++){
+    const cx=x*ts, cy=y*ts;
+    const ci = Math.floor(random()*3);
+    stroke(cols[ci].r, cols[ci].g, cols[ci].b, 240);
+    const mode = p.tileType===2 ? (random()<0.5?0:1) : p.tileType;
+    if (mode===0){
+      if (random()<0.5){
+        arc(cx, cy, ts, ts, 0, HALF_PI);
+        arc(cx+ts, cy+ts, ts, ts, PI, PI+HALF_PI);
+      } else {
+        arc(cx+ts, cy, ts, ts, HALF_PI, PI);
+        arc(cx, cy+ts, ts, ts, PI+HALF_PI, TAU);
+      }
+    } else {
+      if (random()<0.5){ line(cx, cy, cx+ts, cy+ts); } else { line(cx+ts, cy, cx, cy+ts); }
+    }
+  }
+  trDone=true;
+}
+
+// ── DLA (Diffusion-Limited Aggregation) ────────────────────────────────
+let dlaStuck=[], dlaGrid=null, dlaGW=0, dlaDone=false, dlaDrawn=0;
+function initDla(){
+  dlaGW=200; dlaGrid=new Uint8Array(dlaGW*dlaGW); dlaStuck=[]; dlaDone=false; dlaDrawn=0;
+  const cy=dlaGW-4;
+  for (let x=(dlaGW/2-4|0); x<=dlaGW/2+4; x++) addDlaStuck(x, cy);
+  addDlaStuck(dlaGW/2|0, dlaGW/2|0);
+}
+function addDlaStuck(gx,gy){
+  if (gx<0||gx>=dlaGW||gy<0||gy>=dlaGW) return;
+  const idx=gy*dlaGW+gx; if (dlaGrid[idx]) return;
+  dlaGrid[idx]=1; dlaStuck.push({x:gx,y:gy,ci:Math.floor(random()*3),ord:dlaStuck.length});
+}
+function dlaNear(gx,gy){
+  for (let dy=-1;dy<=1;dy++) for (let dx=-1;dx<=1;dx++){
+    if (dx===0&&dy===0) continue;
+    const nx=gx+dx, ny=gy+dy;
+    if (nx<0||nx>=dlaGW||ny<0||ny>=dlaGW) continue;
+    if (dlaGrid[ny*dlaGW+nx]) return true;
+  }
+  return false;
+}
+function drawDla(){
+  if (dlaDone) return;
+  const cell=width/dlaGW, walkers=p.walkerCount|0;
+  const cx0=dlaGW/2, cy0=dlaGW/2;
+  for (let w=0; w<walkers && dlaStuck.length<p.maxParticles; w++){
+    let x=Math.floor(random(dlaGW)), y=Math.floor(random(dlaGW));
+    let steps=0;
+    while (steps<350){
+      if (!dlaGrid[y*dlaGW+x] && dlaNear(x,y)){ addDlaStuck(x,y); break; }
+      x += Math.floor(random(-1,2)); y += Math.floor(random(-1,2));
+      if (random()<0.3) x += x<cx0?1:-1;
+      if (random()<0.3) y += y<cy0?1:-1;
+      if (x<0)x=0; if(x>=dlaGW)x=dlaGW-1; if(y<0)y=0; if(y>=dlaGW)y=dlaGW-1;
+      steps++;
+    }
+  }
+  noStroke();
+  const cols=[hexToRgb(p.c1),hexToRgb(p.c2),hexToRgb(p.c3)];
+  for (let i=dlaDrawn; i<dlaStuck.length; i++){
+    const s=dlaStuck[i];
+    const t=Math.min(1, s.ord/p.maxParticles);
+    const col=t<0.5?lerpC(cols[0],cols[1],t*2):lerpC(cols[1],cols[2],(t-0.5)*2);
+    fill(col.r,col.g,col.b,240);
+    const r=Math.max(1.0, cell*0.55*p.particleSize);
+    circle(s.x*cell+cell/2, s.y*cell+cell/2, r*2);
+  }
+  dlaDrawn=dlaStuck.length;
+  if (dlaStuck.length>=p.maxParticles) dlaDone=true;
+}
+
+// ── Metaballs (marching squares) ────────────────────────────────────────
+let mbBalls=[], mbDone=false;
+function initMetaballs(){ mbDone=false; mbBalls=[]; const n=Math.floor(p.ballCount); for (let i=0;i<n;i++) mbBalls.push({x:random(width),y:random(height),r:random(0.6,1.4)*p.radius,ci:Math.floor(random()*3)}); }
+function mbField(x,y){ let f=0; for (const b of mbBalls){ const dx=x-b.x, dy=y-b.y; const d2=dx*dx+dy*dy+1; f += (b.r*b.r)/d2; } return f; }
+function drawMetaballs(){
+  if (mbDone) return;
+  const G=Math.floor(p.gridSize), cell=width/G, thr=p.threshold;
+  const c1=hexToRgb(p.c1),c2=hexToRgb(p.c2),c3=hexToRgb(p.c3),bg=bgRgb();
+  const cols=[c1,c2,c3];
+  const F=new Float32Array((G+1)*(G+1));
+  for (let gy=0;gy<=G;gy++) for (let gx=0;gx<=G;gx++) F[gy*(G+1)+gx]=mbField(gx*cell, gy*cell);
+  const lerpPt=(a,b,fa,fb)=>{ const t=(thr-fa)/(fb-fa+1e-9); return a+(b-a)*Math.max(0,Math.min(1,t)); };
+  noStroke();
+  for (let gy=0;gy<G;gy++) for (let gx=0;gx<G;gx++){
+    const x=gx*cell, y=gy*cell;
+    const fTL=F[gy*(G+1)+gx], fTR=F[gy*(G+1)+gx+1], fBR=F[(gy+1)*(G+1)+gx+1], fBL=F[(gy+1)*(G+1)+gx];
+    const inTL=fTL>thr, inTR=fTR>thr, inBR=fBR>thr, inBL=fBL>thr;
+    const code=(inTL?8:0)|(inTR?4:0)|(inBR?2:0)|(inBL?1:0);
+    if (code===0) continue;
+    const fc=(fTL+fTR+fBR+fBL)/4;
+    const t=Math.min(1,(fc-thr)/(thr*1.5));
+    const col=t<0.5?lerpC(cols[0],cols[1],t*2):lerpC(cols[1],cols[2],(t-0.5)*2);
+    const frac=(inTL+inTR+inBR+inBL)/4;
+    fill(col.r,col.g,col.b, 60+frac*195);
+    rect(x,y,cell+1,cell+1);
+    if (code!==15){
+      const segs=[];
+      if (inTL!==inTR) segs.push({x:lerpPt(x,x+cell,fTL,fTR), y:y});
+      if (inTR!==inBR) segs.push({x:x+cell, y:lerpPt(y,y+cell,fTR,fBR)});
+      if (inBL!==inBR) segs.push({x:lerpPt(x,x+cell,fBL,fBR), y:y+cell});
+      if (inTL!==inBL) segs.push({x:x, y:lerpPt(y,y+cell,fTL,fBL)});
+      const ec=lerpC(col,bg,0.5);
+      stroke(ec.r,ec.g,ec.b,200); strokeWeight(1.2);
+      for (let i=0;i+1<segs.length;i+=2) line(segs[i].x,segs[i].y,segs[i+1].x,segs[i+1].y);
+      noStroke();
+    }
+  }
+  mbDone=true;
+}
+
+// ── Moiré (интерференция кольцевых решёток) ─────────────────────────────
+let moDone=false;
+function initMoire(){ moDone=false; }
+function drawMoire(){
+  if (moDone) return;
+  const cx=width/2, cy=height/2;
+  const families=Math.floor(p.families);
+  const cols=[hexToRgb(p.c1),hexToRgb(p.c2),hexToRgb(p.c3)];
+  drawingContext.save();
+  drawingContext.globalCompositeOperation='lighter';
+  noFill(); strokeWeight(p.lineWidth);
+  for (let f=0;f<families;f++){
+    const ang=f/families*TAU + p.seed*0.01;
+    const ox=cx + Math.cos(ang)*p.offset;
+    const oy=cy + Math.sin(ang)*p.offset;
+    const spacing=p.spacing*(1+f*0.06);
+    const col=cols[f%3];
+    stroke(col.r,col.g,col.b, p.lineAlpha);
+    for (let r=spacing; r<width*1.3; r+=spacing) circle(ox, oy, r*2);
+  }
+  drawingContext.restore();
+  moDone=true;
+}
+
+// ── Fractal Flames (IFS + нелинейные вариации) ──────────────────────────
+let flDen=null, flCol=null, flW=0, flH=0, flXforms=[], flX=0, flY=0, flImg=null;
+function initFlames(){
+  flW=600; flH=600;
+  flDen=new Float32Array(flW*flH); flCol=new Float32Array(flW*flH*3);
+  flImg=createImage(flW,flH);
+  flXforms=[]; const n=Math.floor(p.xforms); let wsum=0;
+  for (let i=0;i<n;i++){ const w=random(0.5,1.5); wsum+=w; flXforms.push({a:random(-1,1),b:random(-1,1),c:random(-1,1),d:random(-1,1),e:random(-1,1),f:random(-1,1),ci:i%3,w:w}); }
+  for (const xf of flXforms) xf.w/=wsum;
+  flX=random(-0.5,0.5); flY=random(-0.5,0.5);
+}
+function flameVariation(x,y){
+  const v=p.variation;
+  if (v===1){ const r2=x*x+y*y+1e-9; const inv=1/r2; return [Math.sin(x*inv*2), Math.sin(y*inv*2)]; }
+  if (v===2){ const r=Math.sqrt(x*x+y*y)+1e-9; return [Math.sin(x*r)*0.8, Math.sin(y*r)*0.8]; }
+  if (v===3){ const r2=x*x+y*y+1e-9; return [x/r2*0.9, y/r2*0.9]; }
+  if (v===4){ return [(x+y)*0.7, (x-y)*0.7]; }
+  return [x,y];
+}
+function drawFlames(){
+  const cols=[hexToRgb(p.c1),hexToRgb(p.c2),hexToRgb(p.c3)];
+  const samples=p.samplesPerFrame|0;
+  let x=flX, y=flY, ci=0;
+  for (let i=0;i<20;i++){ let r=Math.random(),acc=0,xf=flXforms[0]; for (const xff of flXforms){ acc+=xff.w; if(r<=acc){xf=xff;break;} } const tx=xf.a*x+xf.b*y+xf.c, ty=xf.d*x+xf.e*y+xf.f; const vv=flameVariation(tx,ty); x=vv[0]; y=vv[1]; ci=xf.ci; }
+  for (let i=0;i<samples;i++){
+    let r=Math.random(),acc=0,xf=flXforms[0];
+    for (const xff of flXforms){ acc+=xff.w; if(r<=acc){xf=xff;break;} }
+    const tx=xf.a*x+xf.b*y+xf.c, ty=xf.d*x+xf.e*y+xf.f;
+    const vv=flameVariation(tx,ty); x=vv[0]; y=vv[1]; ci=xf.ci;
+    const px=Math.floor((x*0.5+0.5)*flW), py=Math.floor((y*0.5+0.5)*flH);
+    if (px>=0&&px<flW&&py>=0&&py<flH){
+      const idx=py*flW+px; flDen[idx]++; const c=cols[ci]; const j=idx*3; flCol[j]+=c.r; flCol[j+1]+=c.g; flCol[j+2]+=c.b;
+    }
+  }
+  flX=x; flY=y;
+  flImg.loadPixels(); const px=flImg.pixels;
+  let maxd=1; for (let i=0;i<flW*flH;i++) if(flDen[i]>maxd) maxd=flDen[i];
+  const logMax=Math.log(maxd+1);
+  for (let i=0;i<flW*flH;i++){
+    const d=flDen[i]; const j=i*3, j4=i*4;
+    if (d>0){
+      const a=Math.log(d+1)/logMax;
+      const g=Math.pow(a, 1/p.gamma);
+      const rr=flCol[j]/d, gg=flCol[j+1]/d, bb=flCol[j+2]/d;
+      px[j4]=Math.min(255, rr*g); px[j4+1]=Math.min(255, gg*g); px[j4+2]=Math.min(255, bb*g);
+    } else { px[j4]=0; px[j4+1]=0; px[j4+2]=0; }
+    px[j4+3]=255;
+  }
+  flImg.updatePixels();
+  noStroke(); image(flImg,0,0,width,height);
+}
+
+// ── 3D Flow Field ───────────────────────────────────────────────────────
+let f3dPts=[];
+function initFlow3d(){ noiseDetail(p.octaves,0.5); f3dPts=[]; for (let i=0;i<p.particleCount;i++) f3dPts.push({x:random(-1,1),y:random(-1,1),z:random(-1,1),px:0,py:0,pz:0,life:random(80,260),ci:random()<0.5?0:(random()<0.8?1:2)}); }
+function proj3d(x,y,z){ const s=p.camDist; const f=s/(s+z); return {sx:width/2+x*f*width*0.5, sy:height/2+y*f*width*0.5, f:f}; }
+function drawFlow3d(){
+  const bg=bgRgb(); noStroke(); fill(bg.r,bg.g,bg.b,p.fade*255); rect(0,0,width,height);
+  const cols=[hexToRgb(p.c1),hexToRgb(p.c2),hexToRgb(p.c3)];
+  const s=p.noiseScale;
+  for (const pt of f3dPts){
+    pt.px=pt.x; pt.py=pt.y; pt.pz=pt.z;
+    const th=noise(pt.x*s, pt.y*s, pt.z*s)*TAU*2;
+    const ph=noise(pt.x*s+5.2, pt.y*s, pt.z*s+1.3)*PI;
+    pt.x += Math.cos(th)*Math.sin(ph)*p.speed*0.01;
+    pt.y += Math.sin(th)*Math.sin(ph)*p.speed*0.01;
+    pt.z += Math.cos(ph)*p.speed*0.01;
+    pt.life--;
+    if (pt.life<=0 || Math.abs(pt.x)>1.3||Math.abs(pt.y)>1.3||Math.abs(pt.z)>1.3){ pt.x=random(-1,1);pt.y=random(-1,1);pt.z=random(-1,1);pt.px=pt.x;pt.py=pt.y;pt.pz=pt.z;pt.life=random(80,260); }
+    const a=proj3d(pt.x,pt.y,pt.z), b=proj3d(pt.px,pt.py,pt.pz);
+    const col=cols[pt.ci];
+    stroke(col.r,col.g,col.b, 60+a.f*140); strokeWeight(Math.max(0.3, p.lineWeight*a.f));
+    line(b.sx,b.sy,a.sx,a.sy);
+  }
+}
+
+// ── Torus Knot (3D параметрический узел) ─────────────────────────────────
+let tkDone=false;
+function initTorknot(){ tkDone=false; }
+function drawTorknot(){
+  if (tkDone) return;
+  const P=Math.floor(p.p), Q=Math.floor(p.q), R=p.R, r=p.r;
+  const rx=p.rotX*Math.PI/180, ry=p.rotY*Math.PI/180;
+  const cxr=Math.cos(rx),sxr=Math.sin(rx),cyr=Math.cos(ry),syr=Math.sin(ry);
+  const pts=Math.floor(p.points);
+  const c1=hexToRgb(p.c1),c2=hexToRgb(p.c2),c3=hexToRgb(p.c3);
+  const camDist=Math.max(3.0, (R+r)*1.6);
+  // first pass: unit projection (scale=1) to compute bounding box
+  const proj=[];
+  let minx=1e9,maxx=-1e9,miny=1e9,maxy=-1e9;
+  for (let i=0;i<=pts;i++){
+    const u=i/pts*TAU;
+    const cq=Math.cos(Q*u), sq=Math.sin(Q*u);
+    const x0=(R + r*cq)*Math.cos(P*u);
+    const y0=(R + r*cq)*Math.sin(P*u);
+    const z0=r*sq;
+    const y1=y0*cxr - z0*sxr, z1=y0*sxr + z0*cxr;
+    const x2=x0*cyr + z1*syr, z2=-x0*syr + z1*cyr;
+    const f=camDist/(camDist+z2);
+    const ux=x2*f, uy=y1*f;
+    if (ux<minx)minx=ux; if(ux>maxx)maxx=ux; if(uy<miny)miny=uy; if(uy>maxy)maxy=uy;
+    proj.push({ux,uy,z:z2,f});
+  }
+  const bw=Math.max(1e-6,maxx-minx), bh=Math.max(1e-6,maxy-miny);
+  const fit=Math.min(width/bw, height/bh)*0.88;
+  const ox=width/2 - (minx+maxx)/2*fit, oy=height/2 - (miny+maxy)/2*fit;
+  for (const pr of proj){ pr.sx=pr.ux*fit+ox; pr.sy=pr.uy*fit+oy; }
+  noFill(); strokeCap(ROUND);
+  // glow underpass + main line
+  for (let pass=0; pass<2; pass++){
+    const w = pass===0 ? p.lineWeight*2.4 : p.lineWeight;
+    const aBase = pass===0 ? 60 : 230;
+    for (let i=0;i<proj.length-1;i++){
+      const a=proj[i], b=proj[i+1];
+      const t=i/proj.length;
+      const col=t<0.5?lerpC(c1,c2,t*2):lerpC(c2,c3,(t-0.5)*2);
+      const depth=(a.z+ (R+r))/(2*(R+r));
+      const bright=0.55+Math.max(0,Math.min(1,depth))*0.45;
+      stroke(col.r*bright, col.g*bright, col.b*bright, aBase);
+      strokeWeight(Math.max(0.4, w*a.f));
+      line(a.sx,a.sy,b.sx,b.sy);
+    }
+  }
+  // beaded vertices for 3D volume
+  noStroke();
+  for (let i=0;i<proj.length;i++){
+    const a=proj[i];
+    const t=i/proj.length;
+    const col=t<0.5?lerpC(c1,c2,t*2):lerpC(c2,c3,(t-0.5)*2);
+    const depth=(a.z+(R+r))/(2*(R+r));
+    const bright=0.6+Math.max(0,Math.min(1,depth))*0.4;
+    fill(col.r*bright, col.g*bright, col.b*bright, 220);
+    circle(a.sx, a.sy, Math.max(1.5, p.lineWeight*1.6*a.f));
+  }
+  tkDone=true;
+}
+
+// ── 3D DLA (Diffusion-Limited Aggregation в объёме) ─────────────────────
+let dl3Stuck=[], dl3Grid=null, dl3G=0, dl3Done=false, dl3Drawn=0;
+function initDla3d(){
+  dl3G=48; dl3Grid=new Uint8Array(dl3G*dl3G*dl3G); dl3Stuck=[]; dl3Done=false; dl3Drawn=0;
+  const c=dl3G/2|0; addDl3(c,c,c);
+}
+function addDl3(x,y,z){ if(x<0||x>=dl3G||y<0||y>=dl3G||z<0||z>=dl3G) return; const i=(z*dl3G+y)*dl3G+x; if(dl3Grid[i])return; dl3Grid[i]=1; dl3Stuck.push({x,y,z,ci:Math.floor(random()*3),ord:dl3Stuck.length}); }
+function dl3Near(x,y,z){
+  for (let dz=-1;dz<=1;dz++) for (let dy=-1;dy<=1;dy++) for (let dx=-1;dx<=1;dx++){
+    if(dx===0&&dy===0&&dz===0) continue;
+    const nx=x+dx,ny=y+dy,nz=z+dz;
+    if(nx<0||nx>=dl3G||ny<0||ny>=dl3G||nz<0||nz>=dl3G) continue;
+    if (dl3Grid[(nz*dl3G+ny)*dl3G+nx]) return true;
+  }
+  return false;
+}
+function drawDla3d(){
+  if (dl3Done) return;
+  const walkers=p.walkerCount|0, c=dl3G/2;
+  for (let w=0; w<walkers && dl3Stuck.length<p.maxParticles; w++){
+    let x=Math.floor(random(dl3G)), y=Math.floor(random(dl3G)), z=Math.floor(random(dl3G));
+    let steps=0;
+    while (steps<200){
+      const i=(z*dl3G+y)*dl3G+x;
+      if (!dl3Grid[i] && dl3Near(x,y,z)){ addDl3(x,y,z); break; }
+      x += Math.floor(random(-1,2)); y += Math.floor(random(-1,2)); z += Math.floor(random(-1,2));
+      if (random()<0.3) x += x<c?1:-1;
+      if (random()<0.3) y += y<c?1:-1;
+      if (random()<0.3) z += z<c?1:-1;
+      if (x<0)x=0; if(x>=dl3G)x=dl3G-1; if(y<0)y=0; if(y>=dl3G)y=dl3G-1; if(z<0)z=0; if(z>=dl3G)z=dl3G-1;
+      steps++;
+    }
+  }
+  const rx=p.rotX*Math.PI/180, ry=p.rotY*Math.PI/180;
+  const cxr=Math.cos(rx),sxr=Math.sin(rx),cyr=Math.cos(ry),syr=Math.sin(ry);
+  const camDist=p.camDist, scl=width*0.34, G=dl3G;
+  const cols=[hexToRgb(p.c1),hexToRgb(p.c2),hexToRgb(p.c3)];
+  noStroke();
+  for (let i=dl3Drawn; i<dl3Stuck.length; i++){
+    const s=dl3Stuck[i];
+    const nx=(s.x/G*2-1), ny=(s.y/G*2-1), nz=(s.z/G*2-1);
+    const y1=ny*cxr - nz*sxr, z1=ny*sxr + nz*cxr;
+    const x2=nx*cyr + z1*syr, z2=-nx*syr + z1*cyr;
+    const f=camDist/(camDist+z2);
+    const sxp=width/2 + x2*scl*f, syp=height/2 + y1*scl*f;
+    const t=Math.min(1, s.ord/p.maxParticles);
+    const col=t<0.5?lerpC(cols[0],cols[1],t*2):lerpC(cols[1],cols[2],(t-0.5)*2);
+    const depth=(z2+1.5)/3; const bright=0.5+Math.max(0,Math.min(1,depth))*0.5;
+    fill(col.r*bright, col.g*bright, col.b*bright, 235);
+    const r=Math.max(1.2, 4*f);
+    circle(sxp, syp, r*2);
+  }
+  dl3Drawn=dl3Stuck.length;
+  if (dl3Stuck.length>=p.maxParticles) dl3Done=true;
+}
+
+// ── UI: tabs / swatches / gallery / params ───────────────────────────────
+const STATIC_ALGOS = ['voronoi','lsystem','harmonograph','truchet','packing','metaballs','moire','torusknot','dla','flames','flow3d','dla3d'];
+function renderTabs(){
+  const c=document.getElementById('tabs'); c.innerHTML='';
+  for (const [k,label] of ALGOS){
+    const b=document.createElement('button');
+    b.className='tab'; b.dataset.algo=k; b.textContent=label;
+    b.onclick=()=>switchAlgo(k);
+    c.appendChild(b);
+  }
+}
+function renderSwatches(){
+  const c=document.getElementById('swatches'); c.innerHTML='';
+  PALETTES.forEach((pl,idx)=>{
+    const d=document.createElement('div'); d.className='sw'; d.title=pl.name;
+    d.innerHTML = '<span style="background:'+pl.c1+'"></span><span style="background:'+pl.c2+'"></span><span style="background:'+pl.c3+'"></span>';
+    d.onclick=()=>applyPalette(idx);
+    c.appendChild(d);
+  });
+}
+function renderGallery(){
+  const c=document.getElementById('gallery'); c.innerHTML='';
+  for (const pr of PRESETS){
+    const b=document.createElement('button');
+    b.className='preset'; b.title=pr.desc;
+    b.innerHTML = '<span class="dot" style="background:linear-gradient(135deg,'+pr.c1+','+pr.c2+','+pr.c3+')"></span>'+
+      '<span class="nm">'+pr.name+'<br><span class="ag">'+pr.algo+(pr.style?'/'+pr.style:'')+'</span></span>';
+    b.onclick=()=>applyPreset(pr.name);
+    c.appendChild(b);
+  }
+}
+function applyPalette(idx){
+  const pl=PALETTES[idx];
+  p.c1=pl.c1; p.c2=pl.c2; p.c3=pl.c3; p.bg=pl.bg;
+  syncUi(); needsRegen=true;
+}
+function syncUi(){
+  document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('active', t.dataset.algo===curAlgo));
+  document.getElementById('style-section').hidden = curAlgo!=='particles';
+  if (curAlgo==='particles') document.getElementById('particle-style').value = p.style||'tadpoles';
+  const markAlgo = curAlgo==='flowfield' || curAlgo==='particles';
+  document.getElementById('mark-section').hidden = !markAlgo;
+  if (markAlgo) document.getElementById('mark-select').value = p.mark||'dot';
+  renderParams();
+  document.getElementById('c1').value=p.c1;
+  document.getElementById('c2').value=p.c2;
+  document.getElementById('c3').value=p.c3;
+  document.getElementById('seed').value=p.seed;
+  document.querySelectorAll('.sw').forEach((s,i)=>s.classList.toggle('active', PALETTES[i] && PALETTES[i].c1===p.c1 && PALETTES[i].c2===p.c2 && PALETTES[i].c3===p.c3));
+}
+function switchAlgo(a){
+  if (a===curAlgo) return;
+  curAlgo=a; p=JSON.parse(JSON.stringify(DEF[a])); syncUi(); needsRegen=true;
+}
+function paramListFor(){
+  if (curAlgo==='particles' && p.style==='sand'){
+    return [
+      {k:'particleCount',l:'Частицы',min:200,max:3000,step:50,f:v=>Math.round(v)},
+      {k:'particleSpeed',l:'Скорость',min:0.2,max:3,step:0.1,f:v=>(+v).toFixed(1)},
+      {k:'noiseScale',l:'Шум',min:0.001,max:0.012,step:0.0005,f:v=>(+v).toFixed(4)},
+      {k:'trailFade',l:'Затухание',min:0.002,max:0.06,step:0.001,f:v=>(+v).toFixed(3)},
+      {k:'lineWeight',l:'Толщина',min:0.3,max:2,step:0.1,f:v=>(+v).toFixed(1)},
+      {k:'lifeMin',l:'Min жизнь',min:50,max:300,step:10,f:v=>Math.round(v)},
+      {k:'lifeMax',l:'Max жизнь',min:150,max:700,step:10,f:v=>Math.round(v)}];
+  }
+  if (curAlgo==='particles' && p.style==='letters'){
+    return [
+      {k:'particleCount',l:'Букв',min:100,max:1800,step:50,f:v=>Math.round(v)},
+      {k:'particleSize',l:'Размер',min:2,max:10,step:0.5,f:v=>(+v).toFixed(1)},
+      {k:'particleSpeed',l:'Скорость',min:0.2,max:3,step:0.1,f:v=>(+v).toFixed(1)},
+      {k:'drift',l:'Дрейф',min:0,max:1.5,step:0.05,f:v=>(+v).toFixed(2)},
+      {k:'spread',l:'Разлёт',min:0.2,max:3,step:0.1,f:v=>(+v).toFixed(1)},
+      {k:'trailFade',l:'Затухание',min:0.02,max:0.25,step:0.01,f:v=>(+v).toFixed(2)}];
+  }
+  return PARAMS[curAlgo];
+}
+function renderParams(){
+  const c=document.getElementById('params'); c.innerHTML='';
+  const list = paramListFor();
+  for (const d of list){
+    const v=p[d.k];
+    const div=document.createElement('div'); div.className='ctrl';
+    div.innerHTML='<label>'+d.l+'<span class="v" id="v-'+d.k+'">'+d.f(v)+'</span></label>'+
+      '<input type="range" min="'+d.min+'" max="'+d.max+'" step="'+d.step+'" value="'+v+'" oninput="onParam(\''+d.k+'\',this.value)">';
+    c.appendChild(div);
+  }
+}
+function onParam(k,v){
+  const n=parseFloat(v); p[k]=n;
+  const d=paramListFor().find(x=>x.k===k);
+  const el=document.getElementById('v-'+k); if (el && d) el.textContent=d.f(n);
+  if (STATIC_ALGOS.indexOf(curAlgo)!==-1) needsRegen=true;
+  else if (['particleCount','noiseOctaves','gridSize','frequency','ruleset','depth','tiles','tileType','lifeMin','lifeMax','pointCount','octaves'].indexOf(k)!==-1) needsRegen=true;
+}
+function onSeed(){ const v=parseInt(document.getElementById('seed').value,10); if (v>0){ p.seed=v; needsRegen=true; } else document.getElementById('seed').value=p.seed; }
+function prevSeed(){ p.seed=Math.max(1,p.seed-1); document.getElementById('seed').value=p.seed; needsRegen=true; }
+function nextSeed(){ p.seed+=1; document.getElementById('seed').value=p.seed; needsRegen=true; }
+function randSeed(){ p.seed=Math.floor(Math.random()*999999)+1; document.getElementById('seed').value=p.seed; needsRegen=true; }
+function onColor(){
+  p.c1=document.getElementById('c1').value; p.c2=document.getElementById('c2').value; p.c3=document.getElementById('c3').value;
+  if (STATIC_ALGOS.indexOf(curAlgo)!==-1) needsRegen=true;
+}
+function resetParams(){ const style=p.style; p=JSON.parse(JSON.stringify(DEF[curAlgo])); if (curAlgo==='particles') p.style=style; syncUi(); needsRegen=true; }
+function savePNG(){ saveCanvas('art-'+curAlgo+'-'+(p.style||'')+'-'+p.seed, 'png'); }
+async function shareTG(){
+  try{
+    const c=document.querySelector('#wrap canvas');
+    const blob=await new Promise(r=>c.toBlob(r,'image/png'));
+    const file=new File([blob],'art.png',{type:'image/png'});
+    if (navigator.canShare && navigator.canShare({files:[file]})){ await navigator.share({files:[file],title:'Алгоритмическая живопись',text:'algo: '+curAlgo+' seed: '+p.seed}); return; }
+    if (tg && tg.sendData){ tg.sendData(JSON.stringify({algo:curAlgo,seed:p.seed,p:p})); return; }
+    await navigator.clipboard.writeText(location.href);
+  }catch(e){}
+}
+window.PRESETS_BY_NAME = {}; for (const pr of PRESETS) window.PRESETS_BY_NAME[pr.name] = pr;
+</script>
+</body>
+</html>
