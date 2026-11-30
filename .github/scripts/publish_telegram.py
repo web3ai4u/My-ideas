@@ -1,14 +1,12 @@
 #!/usr/bin/env python3
 """Publish GitHub radar / journal digest to Telegram channel and group(s).
 
-Env (set as GitHub Actions secrets — never commit):
-  TELEGRAM_BOT_TOKEN   — from @BotFather
-  TELEGRAM_CHAT_IDS    — comma-separated chat ids or @channelusername
-                         e.g. @my_channel,-1001234567890
+Env (GitHub Actions secrets — never commit):
+  TELEGRAM_BOT_TOKEN
+  TELEGRAM_CHAT_IDS    — comma-separated, e.g. @channel,-1001234567890
 
 Optional:
-  SITE_URL             — base site URL for links (default https://my-ideas.github.io)
-  TELEGRAM_PARSE_MODE  — HTML (default) or none
+  SITE_URL             — default https://web3ai4u.github.io/My-ideas
 """
 
 from __future__ import annotations
@@ -24,11 +22,10 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 RADAR_YML = ROOT / "_data" / "github_radar.yml"
-NEWS_DIR = ROOT / "_news"
 
 TOKEN = (os.environ.get("TELEGRAM_BOT_TOKEN") or "").strip()
 CHAT_IDS_RAW = (os.environ.get("TELEGRAM_CHAT_IDS") or "").strip()
-SITE_URL = (os.environ.get("SITE_URL") or "https://my-ideas.github.io").rstrip("/")
+SITE_URL = (os.environ.get("SITE_URL") or "https://web3ai4u.github.io/My-ideas").rstrip("/")
 PARSE_MODE = (os.environ.get("TELEGRAM_PARSE_MODE") or "HTML").strip()
 
 LIMIT = 4000
@@ -140,7 +137,6 @@ def send_message(chat_id: str, text: str) -> None:
     except RuntimeError as exc:
         if "parse entities" not in str(exc).lower() and "can't parse" not in str(exc).lower():
             raise
-    # fallback plain
     plain = re.sub(r"<[^>]+>", "", text)
     data = tg_api("sendMessage", {
         "chat_id": chat_id,

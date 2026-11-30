@@ -3,6 +3,9 @@ name: Sync repo journal
 # 1) Own repos → _news drafts + repositories.yml
 # 2) Global GitHub radar (Github_repo_news-style) → _data/github_radar.yml + news
 # 3) Telegram → channel + group (if secrets set)
+#
+# PR creation needs: Settings → Actions → General →
+#   "Allow GitHub Actions to create and approve pull requests"
 
 on:
   schedule:
@@ -88,7 +91,7 @@ jobs:
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_IDS: ${{ secrets.TELEGRAM_CHAT_IDS }}
-          SITE_URL: ${{ vars.SITE_URL || 'https://my-ideas.github.io' }}
+          SITE_URL: ${{ vars.SITE_URL || 'https://web3ai4u.github.io/My-ideas' }}
         run: python3 .github/scripts/publish_telegram.py
         continue-on-error: true
 
@@ -129,11 +132,17 @@ jobs:
           Logic shared with [Github_repo_news](https://github.com/web3ai4u/Github_repo_news).
           Review pain hints, edit if needed, merge to publish on the site.
           Telegram is notified separately when secrets are configured.
+
+          If PR creation fails: Settings → Actions → General →
+          enable "Allow GitHub Actions to create and approve pull requests".
           EOF
           sed -i 's/^          //' "$BODY_FILE"
 
-          gh pr create \
+          if ! gh pr create \
             --title "chore(journal): own repos + GitHub radar" \
             --body-file "$BODY_FILE" \
             --base main \
-            --head "$BRANCH"
+            --head "$BRANCH"; then
+            echo "::warning::gh pr create failed (often missing Actions PR permission). Branch pushed: $BRANCH"
+            echo "Open manually: https://github.com/${{ github.repository }}/compare/main...$BRANCH"
+          fi

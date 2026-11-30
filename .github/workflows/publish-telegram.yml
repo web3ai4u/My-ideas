@@ -1,13 +1,9 @@
 name: Publish Telegram radar
 
 # Standalone publish from current main (radar data already on branch).
-# Daily path is also hooked into sync-repo-journal.yml when secrets exist.
 
 on:
   workflow_dispatch:
-  # optional: also after successful deploy of main — disabled by default
-  # schedule:
-  #   - cron: "30 6 * * *"
 
 permissions:
   contents: read
@@ -26,5 +22,5 @@ jobs:
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_IDS: ${{ secrets.TELEGRAM_CHAT_IDS }}
-          SITE_URL: ${{ vars.SITE_URL || 'https://my-ideas.github.io' }}
+          SITE_URL: ${{ vars.SITE_URL || 'https://web3ai4u.github.io/My-ideas' }}
         run: python3 .github/scripts/publish_telegram.py
