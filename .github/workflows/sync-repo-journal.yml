@@ -56,13 +56,13 @@ jobs:
           GH_USER: web3ai4u
           INCLUDE_FORKS: ${{ github.event.inputs.include_forks || 'false' }}
           DRY_RUN: ${{ github.event.inputs.dry_run || 'false' }}
-        run: |
-          python3 .github/scripts/sync_repo_journal.py
+        run: python3 .github/scripts/sync_repo_journal.py
 
       - name: Create pull request
         if: steps.sync.outputs.has_changes == 'true' && (github.event.inputs.dry_run || 'false') != 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          NEW_REPOS: ${{ steps.sync.outputs.new_repos }}
         run: |
           BRANCH="journal/auto-$(date -u +%Y%m%d-%H%M%S)"
           git config user.name "github-actions[bot]"
@@ -77,28 +77,25 @@ jobs:
           git push -u origin "$BRANCH"
 
           BODY_FILE=$(mktemp)
-          {
-            echo "## Auto journal sync"
-            echo
-            echo "New public repositories detected for \\`web3ai4u\\`."
-            echo
-            echo "This PR:"
-            echo "- updates \\`_data/repositories.yml\\`"
-            echo "- adds draft \\`_news/\\` posts with **Боль / Что делает** template"
-            echo "- optionally adds skeleton \\`_projects/\\` cards"
-            echo
-            echo "Please fill in the pain/solution text, then merge."
-            echo
-            echo "### Detected"
-            echo "${{ steps.sync.outputs.new_repos }}"
-          } > "$BODY_FILE"
+          cat > "$BODY_FILE" << EOF
+          ## Auto journal sync
 
-          gh pr create \
-            --title "chore(journal): new repos → news drafts" \
-            --body-file "$BODY_FILE" \
-            --base main \
-            --head "$BRANCH" \
-            --label "documentation" || \
+          New public repositories detected for \`web3ai4u\`.
+
+          This PR:
+          - updates \`_data/repositories.yml\`
+          - adds draft \`_news/\` posts with **Боль / Что делает** template
+          - optionally adds skeleton \`_projects/\` cards
+
+          Please fill in the pain/solution text, then merge.
+
+          ### Detected
+          ${NEW_REPOS}
+          EOF
+
+          # strip leading spaces from heredoc indent
+          sed -i 's/^          //' "$BODY_FILE"
+
           gh pr create \
             --title "chore(journal): new repos → news drafts" \
             --body-file "$BODY_FILE" \
