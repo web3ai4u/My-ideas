@@ -41,6 +41,12 @@ input[type=range]{padding:0;height:4px;}
 .preset .dot{width:12px;height:12px;border-radius:3px;flex:0 0 auto;border:1px solid rgba(0,0,0,.15);}
 .preset .nm{flex:1;line-height:1.2;}
 .preset .ag{color:var(--muted);font-size:9px;text-transform:uppercase;letter-spacing:.04em;}
+#recBtn.recing{background:#e23;animation:recpulse 1s infinite;}
+@keyframes recpulse{50%{opacity:.5;}}
+#recBtn:disabled{opacity:.45;cursor:not-allowed;}
+#recPreview{width:100%;display:block;background:#000;}
+#recDl{display:inline-block;text-decoration:none;text-align:center;}
+.rec-note{font-size:10px;color:var(--muted);line-height:1.4;margin-top:4px;}
 @media(max-width:760px){.layout{flex-direction:column;}.side{width:100%;max-height:none;}}
 </style>
 </head>
@@ -48,7 +54,7 @@ input[type=range]{padding:0;height:4px;}
 <div class="layout">
 <aside class="side">
 <h1>Алгоритмическая живопись</h1>
-<div style="color:var(--muted);font-size:11px;margin-bottom:12px">17 алгоритмов · 8 палитр · 22 пресета · p5.js</div>
+<div style="color:var(--muted);font-size:11px;margin-bottom:12px">17 алгоритмов · 8 палитр · 22 пресета · зум/вращение · запись видео · p5.js</div>
 <div class="tabs" id="tabs"></div>
 <div class="section">
 <h3>Сид</h3>
@@ -78,6 +84,20 @@ input[type=range]{padding:0;height:4px;}
 <h3>Параметры</h3>
 <div id="params"></div>
 </div>
+<div class="section" id="dyn-section" hidden>
+<h3>Динамика · зум/вращение</h3>
+<div class="ctrl"><label>Качели <span class="v" id="v-swing">вкл</span></label>
+<div class="row"><button class="btn gho" id="swingBtn" onclick="toggleSwing()">■ Стоп</button><button class="btn gho" onclick="resetView()">Сброс</button></div></div>
+<div class="ctrl"><label>Скорость качелей <span class="v" id="v-swspd">1.0</span></label>
+<input id="swspd" type="range" min="0.1" max="3" step="0.1" value="1" oninput="onSwingSpeed(this.value)"></div>
+<div class="ctrl"><label>Размах° <span class="v" id="v-swamp">20</span></label>
+<input id="swamp" type="range" min="0" max="90" step="5" value="20" oninput="onSwingAmp(this.value)"></div>
+<div class="ctrl"><label>Поворот° <span class="v" id="v-rot">0</span></label>
+<input id="manrot" type="range" min="-180" max="180" step="5" value="0" oninput="onManualRot(this.value)"></div>
+<div class="ctrl"><label>Зум <span class="v" id="v-zoom">100%</span></label>
+<div class="row"><button class="btn gho" onclick="zoomBy(0.8)">− Уменьшить</button><button class="btn gho" onclick="zoomBy(1.25)">+ Увеличить</button></div></div>
+<div class="rec-note">Колесо/пинч — зум · перетаскивание — поворот. Муар: внутреннее вращение колец.</div>
+</div>
 <div class="section">
 <h3>Палитра</h3>
 <div class="swatches" id="swatches"></div>
@@ -97,6 +117,17 @@ input[type=range]{padding:0;height:4px;}
 <button class="btn" onclick="savePNG()">⬇ PNG</button>
 <button class="btn ter" onclick="shareTG()">↗ В Telegram</button>
 </div>
+</div>
+<div class="section">
+<h3>Видео · живые обои</h3>
+<button class="btn" id="recBtn" onclick="toggleRec()">● Запись видео</button>
+<div id="recTime" style="font-family:monospace;font-size:11px;color:var(--orange);min-height:14px;margin-top:4px"></div>
+<video id="recPreview" controls playsinline style="display:none"></video>
+<div class="row" style="margin-top:6px">
+<a class="btn ter" id="recDl" style="display:none" download>⬇ В галерею</a>
+</div>
+<div id="recSize" style="font-family:monospace;font-size:10px;color:var(--muted);margin-top:4px"></div>
+<div class="rec-note">Запись анимации в WebM. На Android — кнопка «В галерею» сохранит в Загрузки/Галерею, оттуда можно поставить как живые обои (видео-обои). Включите «Качели»/зум для выраженного движения.</div>
 </div>
 </aside>
 <main class="canvas-area">
@@ -331,7 +362,7 @@ function applyPreset(name, stateOnly){
   if (pr.mark) p.mark = pr.mark;
   for (const k in pr.params) p[k] = pr.params[k];
   p.c1 = pr.c1; p.c2 = pr.c2; p.c3 = pr.c3; p.bg = pr.bg; p.seed = pr.params.seed || p.seed;
-  if (!stateOnly){ syncUi(); regen(); }
+  if (!stateOnly){ resetView(); syncUi(); regen(); }
 }
 
 // ── p5 lifecycle ─────────────────────────────────────────────────────────
@@ -346,6 +377,7 @@ function setup(){
   regen();
 }
 function draw(){
+  updateView();
   if (needsRegen){ needsRegen = false; regen(); }
   switch (curAlgo){
     case 'flowfield': drawFF(); break;
@@ -355,15 +387,15 @@ function draw(){
     case 'voronoi': drawVoronoi(); break;
     case 'lsystem': drawLsys(); break;
     case 'curl': drawCurl(); break;
-    case 'packing': drawPacking(); break;
-    case 'harmonograph': drawHarmo(); break;
-    case 'truchet': drawTruchet(); break;
+    case 'packing': if(!dynBuf){ renderDynStatic(); dynBuf=get(); } blitView(dynBuf); break;
+    case 'harmonograph': if(!dynBuf){ renderDynStatic(); dynBuf=get(); } blitView(dynBuf); break;
+    case 'truchet': if(!dynBuf){ renderDynStatic(); dynBuf=get(); } blitView(dynBuf); break;
     case 'dla': drawDla(); break;
     case 'metaballs': drawMetaballs(); break;
     case 'moire': drawMoire(); break;
     case 'flames': drawFlames(); break;
     case 'flow3d': drawFlow3d(); break;
-    case 'torusknot': drawTorknot(); break;
+    case 'torusknot': if(!dynBuf){ renderDynStatic(); dynBuf=get(); } blitView(dynBuf); break;
     case 'dla3d': drawDla3d(); break;
   }
   fps();
@@ -390,6 +422,7 @@ function regen(){
     case 'torusknot': initTorknot(); break;
     case 'dla3d': initDla3d(); break;
   }
+  dynBuf=null;
   background(p.bg);
 }
 let lastFps=0, fpsAcc=0, fpsCnt=0, needsRegen=false;
@@ -905,28 +938,31 @@ function drawMetaballs(){
   mbDone=true;
 }
 
-// ── Moiré (интерференция кольцевых решёток) ─────────────────────────────
-let moDone=false;
-function initMoire(){ moDone=false; }
+// ── Moiré (интерференция кольцевых решёток + внутреннее вращение) ────────
+function initMoire(){ moInnerT=0; }
 function drawMoire(){
-  if (moDone) return;
+  const bg=bgRgb(); background(bg.r,bg.g,bg.b);
   const cx=width/2, cy=height/2;
   const families=Math.floor(p.families);
   const cols=[hexToRgb(p.c1),hexToRgb(p.c2),hexToRgb(p.c3)];
+  moInnerT += deltaTime*0.0006;
+  push(); applyView();
   drawingContext.save();
   drawingContext.globalCompositeOperation='lighter';
   noFill(); strokeWeight(p.lineWidth);
   for (let f=0;f<families;f++){
     const ang=f/families*TAU + p.seed*0.01;
-    const ox=cx + Math.cos(ang)*p.offset;
-    const oy=cy + Math.sin(ang)*p.offset;
+    // внутреннее вращение: первое семейство крутится быстро, второе — медленно
+    const innerRot = (f===0) ? moInnerT : (f===1 ? moInnerT*0.4 : 0);
+    const ox=cx + Math.cos(ang+innerRot)*p.offset;
+    const oy=cy + Math.sin(ang+innerRot)*p.offset;
     const spacing=p.spacing*(1+f*0.06);
     const col=cols[f%3];
     stroke(col.r,col.g,col.b, p.lineAlpha);
     for (let r=spacing; r<width*1.3; r+=spacing) circle(ox, oy, r*2);
   }
   drawingContext.restore();
-  moDone=true;
+  pop();
 }
 
 // ── Fractal Flames (IFS + нелинейные вариации) ──────────────────────────
@@ -978,7 +1014,8 @@ function drawFlames(){
     px[j4+3]=255;
   }
   flImg.updatePixels();
-  noStroke(); image(flImg,0,0,width,height);
+  const bg=bgRgb(); background(bg.r,bg.g,bg.b);
+  push(); applyView(); noStroke(); image(flImg,0,0,width,height); pop();
 }
 
 // ── 3D Flow Field ───────────────────────────────────────────────────────
@@ -1122,6 +1159,97 @@ function drawDla3d(){
   if (dl3Stuck.length>=p.maxParticles) dl3Done=true;
 }
 
+// ── Динамика: зум + вращение-качели для выбранных алгоритмов ─────────────
+// Статичные (тор-узел, лабиринт/труше, спирограф/гармонограф, аполлониева/упаковка)
+// рендерятся один раз в буфер и каждый кадр трансформируются (зум/качели).
+// flames и moiré анимируются сами; moiré дополнительно имеет внутреннее вращение.
+const DYN_ALGOS = ['torusknot','flames','moire','truchet','harmonograph','packing'];
+const DYN_STATIC = ['torusknot','truchet','harmonograph','packing'];
+let view = { scale:1, rot:0, dragRot:0, swing:true, swingT:0, swingSpeed:1, swingAmp:0.35, cx:500, cy:500 };
+let dynBuf = null;      // захваченный статичный кадр для DYN_STATIC
+let moInnerT = 0;       // внутреннее вращение муара
+function isDyn(){ return DYN_ALGOS.indexOf(curAlgo)!==-1; }
+function resetView(){ view.scale=1; view.rot=0; view.dragRot=0; view.swingT=0; updateDynLabels(); }
+function updateView(){
+  if (!isDyn()) return;
+  view.cx=width/2; view.cy=height/2;
+  if (view.swing){ view.swingT += deltaTime*0.001*view.swingSpeed; view.rot = view.dragRot + Math.sin(view.swingT)*view.swingAmp; }
+  else { view.rot = view.dragRot; }
+}
+function applyView(){ translate(view.cx,view.cy); rotate(view.rot); scale(view.scale); translate(-view.cx,-view.cy); }
+function blitView(img){
+  const bg=bgRgb(); background(bg.r,bg.g,bg.b);
+  push(); applyView(); image(img,0,0,width,height); pop();
+}
+// прогон статичного алгоритма до конца в буфер (packing инкрементальный — гоняем до pkDone)
+function renderDynStatic(){
+  if (curAlgo==='torusknot') drawTorknot();
+  else if (curAlgo==='truchet') drawTruchet();
+  else if (curAlgo==='harmonograph') drawHarmo();
+  else if (curAlgo==='packing'){ let guard=0; while(!pkDone && guard++<2000) drawPacking(); }
+}
+function toggleSwing(){ view.swing=!view.swing; updateDynLabels(); }
+function onSwingSpeed(v){ view.swingSpeed=parseFloat(v); const el=document.getElementById('v-swspd'); if(el) el.textContent=(+v).toFixed(1); }
+function onSwingAmp(v){ view.swingAmp=parseFloat(v)*Math.PI/180; const el=document.getElementById('v-swamp'); if(el) el.textContent=Math.round(v); }
+function onManualRot(v){ view.dragRot=parseFloat(v)*Math.PI/180; const el=document.getElementById('v-rot'); if(el) el.textContent=Math.round(v); }
+function zoomBy(f){ view.scale=Math.max(0.2,Math.min(8,view.scale*f)); updateDynLabels(); }
+function updateDynLabels(){
+  const z=document.getElementById('v-zoom'); if(z) z.textContent=Math.round(view.scale*100)+'%';
+  const s=document.getElementById('v-swing'); if(s) s.textContent=view.swing?'вкл':'выкл';
+  const sb=document.getElementById('swingBtn'); if(sb) sb.textContent=view.swing?'■ Стоп':'▶ Качели';
+  const r=document.getElementById('v-rot'); if(r) r.textContent=Math.round(view.dragRot*180/Math.PI);
+  const mr=document.getElementById('manrot'); if(mr) mr.value=Math.round(view.dragRot*180/Math.PI);
+}
+function updateZoomLabel(){ const z=document.getElementById('v-zoom'); if(z) z.textContent=Math.round(view.scale*100)+'%'; }
+
+// ввод: колесо/пинч = зум, перетаскивание = поворот
+function mouseWheel(e){ if(isDyn()){ view.scale=Math.max(0.2,Math.min(8,view.scale*(e.deltaY<0?1.12:0.89))); updateZoomLabel(); return false; } }
+let pinchD0=0;
+function touchStarted(){ if(touches && touches.length>=2 && isDyn()) pinchD0=dist(touches[0].x,touches[0].y,touches[1].x,touches[1].y); }
+function touchMoved(){
+  if(isDyn() && touches && touches.length>=2){
+    const d=dist(touches[0].x,touches[0].y,touches[1].x,touches[1].y);
+    if(pinchD0>0){ view.scale=Math.max(0.2,Math.min(8,view.scale*d/pinchD0)); updateZoomLabel(); }
+    pinchD0=d; return false;
+  }
+}
+function touchEnded(){ pinchD0=0; }
+function mouseDragged(){ if(isDyn()){ view.dragRot += (mouseX-pmouseX)*0.006; const r=document.getElementById('v-rot'); if(r) r.textContent=Math.round(view.dragRot*180/Math.PI); const mr=document.getElementById('manrot'); if(mr) mr.value=Math.round(view.dragRot*180/Math.PI); } }
+
+// ── Запись видео (MediaRecorder → webm → скачивание в галерею) ───────────
+let rec=null, recChunks=[], recing=false, recT0=0, recTimer=null, recMime='video/webm';
+function recSupported(){ return !!(window.HTMLCanvasElement && HTMLCanvasElement.prototype.captureStream && window.MediaRecorder); }
+function toggleRec(){
+  const c=document.querySelector('#wrap canvas'); if(!c) return;
+  if(!recing){
+    if(!recSupported()){ alert('Запись видео не поддерживается в этом WebView. Откройте в Chrome/Desktop.'); return; }
+    const stream=c.captureStream(30);
+    const opts=['video/webm;codecs=vp9','video/webm;codecs=vp8','video/webm'];
+    let chosen=null; for(const m of opts){ if(window.MediaRecorder.isTypeSupported(m)){ chosen=m; break; } }
+    recMime=chosen||'video/webm';
+    try{ rec=new MediaRecorder(stream, chosen?{mimeType:chosen,videoBitsPerSecond:8000000}:null); }
+    catch(e){ try{ rec=new MediaRecorder(stream); }catch(e2){ alert('MediaRecorder недоступен'); return; } }
+    recChunks=[];
+    rec.ondataavailable=e=>{ if(e.data&&e.data.size) recChunks.push(e.data); };
+    rec.onstop=finishRec;
+    rec.start(); recing=true; recT0=Date.now();
+    const b=document.getElementById('recBtn'); b.textContent='■ Стоп'; b.classList.add('recing');
+    recTimer=setInterval(()=>{ const s=Math.floor((Date.now()-recT0)/1000); const el=document.getElementById('recTime'); if(el) el.textContent='● REC '+String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0'); },250);
+  } else {
+    if(rec && rec.state!=='inactive') rec.stop();
+    recing=false; clearInterval(recTimer);
+    const b=document.getElementById('recBtn'); b.textContent='● Запись видео'; b.classList.remove('recing');
+    const t=document.getElementById('recTime'); if(t) t.textContent='';
+  }
+}
+function finishRec(){
+  const blob=new Blob(recChunks,{type:recMime});
+  const url=URL.createObjectURL(blob);
+  const v=document.getElementById('recPreview'); v.src=url; v.style.display='block';
+  const a=document.getElementById('recDl'); a.href=url; a.download='art-'+curAlgo+'-'+p.seed+'.webm'; a.style.display='inline-block';
+  const sz=document.getElementById('recSize'); if(sz) sz.textContent=(blob.size/1048576).toFixed(2)+' МБ · '+recMime;
+}
+
 // ── UI: tabs / swatches / gallery / params ───────────────────────────────
 const STATIC_ALGOS = ['voronoi','lsystem','harmonograph','truchet','packing','metaballs','moire','torusknot','dla','flames','flow3d','dla3d'];
 function renderTabs(){
@@ -1166,6 +1294,9 @@ function syncUi(){
   document.getElementById('mark-section').hidden = !markAlgo;
   if (markAlgo) document.getElementById('mark-select').value = p.mark||'dot';
   renderParams();
+  const dyn = document.getElementById('dyn-section'); if (dyn) dyn.hidden = !isDyn();
+  updateDynLabels();
+  const rb = document.getElementById('recBtn'); if (rb) rb.disabled = !recSupported();
   document.getElementById('c1').value=p.c1;
   document.getElementById('c2').value=p.c2;
   document.getElementById('c3').value=p.c3;
@@ -1174,7 +1305,7 @@ function syncUi(){
 }
 function switchAlgo(a){
   if (a===curAlgo) return;
-  curAlgo=a; p=JSON.parse(JSON.stringify(DEF[a])); syncUi(); needsRegen=true;
+  curAlgo=a; p=JSON.parse(JSON.stringify(DEF[a])); resetView(); syncUi(); needsRegen=true;
 }
 function paramListFor(){
   if (curAlgo==='particles' && p.style==='sand'){
