@@ -3,7 +3,8 @@ github_users:
 
 repo_description_lines_max: 3
 
-# Own (non-fork) repositories shown on /repositories/
+# Own repositories shown on /repositories/
+# Updated by .github/workflows/sync-repo-journal.yml
 github_repos:
   - web3ai4u/Second_brain
   - web3ai4u/Github_repo_news
@@ -15,3 +16,5 @@ github_repos:
   - web3ai4u/My-ideas
   - web3ai4u/narr8
   - web3ai4u/esenin_poet_genebu
+  - web3ai4u/archive_.mvp2
+  - web3ai4u/Fishki
