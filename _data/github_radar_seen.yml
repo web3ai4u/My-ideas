@@ -1,2 +1,10 @@
 # full_names already featured in a radar news post
-seen: []
+seen:
+  - NousResearch/hermes-agent
+  - affaan-m/ECC
+  - deepseek-ai/deepseek-harness
+  - mattpocock/skills
+  - morluto/rea
+  - obra/superpowers
+  - openclaw/openclaw
+  - react/react
