@@ -1,10 +1,10 @@
 ---
 layout: page
 permalink: /repositories/
-title: repositories
-description: Live dashboard of my GitHub work — profile stats and active repositories.
+title: Репозитории
+description: Перечень моих проектов на GitHub
 nav: true
-nav_order: 4
+nav_order: 2
 ---
 
 {% if site.data.repositories.github_users %}
@@ -37,10 +37,7 @@ nav_order: 4
 
 {% if site.data.repositories.github_repos %}
 
-## Active repositories
-
-Cards below are pulled from GitHub for the repos listed in `_data/repositories.yml`.
-New original projects also appear in [News]({{ '/news/' | relative_url }}) with a short note on the pain they solve.
+## Проекты
 
 <div class="repositories d-flex flex-wrap flex-md-row flex-column justify-content-between align-items-center">
   {% for repo in site.data.repositories.github_repos %}
