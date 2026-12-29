@@ -3,7 +3,7 @@ layout: page
 permalink: /radar/
 title: GitHub radar
 description: Перспективные практичные репозитории со всего GitHub — тот же фильтр, что в Github_repo_news.
-nav: true
+nav: false
 nav_order: 5
 ---
 
@@ -15,6 +15,7 @@ nav_order: 5
 Сайт — публичный журнал; Telegram-бот — доставка в чаты.
 
 {% if site.data.github_radar %}
+
 <p class="text-muted">
   Обновлено: <code>{{ site.data.github_radar.generated_at }}</code>
   · топ {{ site.data.github_radar.repos | size }}
